@@ -9,6 +9,7 @@ import {
   Search,
   SkipBack,
 } from 'lucide-react';
+import BridgeModal from './BridgeModal';
 import SearchModal from './SearchModal';
 import { lyricsOf, newId, parseLyrics, PresenterSocket } from '../socket';
 import type { CueItem, MediaFile, PresenterState, SlideStyle } from '../types';
@@ -50,6 +51,8 @@ export default function OperatorApp() {
   const [alertText, setAlertText] = useState('');
   const [timerMin, setTimerMin] = useState('5');
   const [copied, setCopied] = useState('');
+  const [bridgeOpen, setBridgeOpen] = useState(false);
+  const [triggerChoices, setTriggerChoices] = useState<string[]>([]);
   const dragId = useRef<string | null>(null);
   const digitBuf = useRef('');
   const digitTimer = useRef(0);
@@ -89,6 +92,12 @@ export default function OperatorApp() {
 
   useEffect(() => {
     refreshLists();
+    void fetch('/api/bridge')
+      .then((res) => res.json())
+      .then((data: { mapping?: { outboundRules?: { triggerValue: string }[] } }) => {
+        setTriggerChoices((data.mapping?.outboundRules || []).map((rule) => rule.triggerValue).filter(Boolean));
+      })
+      .catch(() => undefined);
   }, [state.cueName]);
 
   useEffect(() => {
@@ -118,7 +127,10 @@ export default function OperatorApp() {
       const next = { ...item, ...patch };
       if (lyrics !== undefined) {
         const slides = parseLyrics(lyrics);
-        next.slides = slides.length > 0 ? slides : item.slides;
+        next.slides = (slides.length > 0 ? slides : item.slides).map((slide, index) => ({
+          ...slide,
+          triggerValue: item.slides[index]?.triggerValue,
+        }));
       }
       return next;
     });
@@ -337,6 +349,30 @@ export default function OperatorApp() {
                 updateSelected({}, event.target.value);
               }}
             />
+            <div className="mt-3 max-h-28 overflow-auto">
+              <div className="mb-1 text-sm text-teal-300">외부 송신 꼬리표</div>
+              {(selected?.slides || []).map((slide, index) => (
+                <label key={slide.id} className="mb-1 flex items-center gap-2 text-sm">
+                  <span className="w-16 shrink-0 text-neutral-400">{index + 1}장</span>
+                  <select
+                    className="rounded border border-neutral-700 bg-black px-2 py-1"
+                    value={slide.triggerValue || ''}
+                    onChange={(event) => {
+                      if (!selected) return;
+                      const slides = selected.slides.map((row, rowIndex) =>
+                        rowIndex === index ? { ...row, triggerValue: event.target.value || undefined } : row,
+                      );
+                      updateSelected({ slides });
+                    }}
+                  >
+                    <option value="">없음</option>
+                    {triggerChoices.map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
             <div className="mt-3">
               <div className="mb-1 flex items-center gap-2 text-sm text-teal-300">
                 <Search size={14} /> 성경 빠른 검색
@@ -451,6 +487,9 @@ export default function OperatorApp() {
               <span className="w-16 text-right text-amber-300">
                 {Math.floor(state.timer.remainingSec / 60)}:{String(state.timer.remainingSec % 60).padStart(2, '0')}
               </span>
+              <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setBridgeOpen(true)}>
+                외부 연동
+              </button>
               <button
                 className="rounded border border-neutral-700 px-3 py-2 text-sm"
                 onClick={() => send('CMD_TRANSITION', { transition: state.transition === 'cut' ? 'fade' : 'cut' })}
@@ -587,6 +626,13 @@ export default function OperatorApp() {
             </aside>
           </div>
         </div>
+      )}
+
+      {bridgeOpen && (
+        <BridgeModal
+          cues={state.items.map((item) => ({ id: item.id, title: item.title }))}
+          onClose={() => setBridgeOpen(false)}
+        />
       )}
 
       {searchOpen && (

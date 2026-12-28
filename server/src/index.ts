@@ -11,6 +11,8 @@ import { CLIENT_DIST, MEDIA_DIR } from './paths.js';
 import { Presenter } from './presenter.js';
 import { wrap, type Envelope } from './protocol.js';
 import { newId } from './slides.js';
+import { BridgeManager } from './bridge/BridgeManager.js';
+import type { BridgeMapping } from './bridge/types.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const HEARTBEAT_MS = 5000;
@@ -18,6 +20,8 @@ const STALE_MS = 15000;
 
 ensureSampleBible();
 const presenter = new Presenter(ensureStarterCuesheet());
+const bridge = new BridgeManager(presenter);
+bridge.onSlideChange = () => emitTrigger();
 
 type Client = {
   id: string;
@@ -62,6 +66,29 @@ presenter.onChange(() => {
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
+
+app.get('/api/bridge', (_req, res) => {
+  res.json(bridge.status());
+});
+
+app.post('/api/bridge', (req, res) => {
+  const body = req.body as BridgeMapping;
+  if (!body || typeof body !== 'object' || !body.osc || !body.midi) {
+    res.status(400).json({ error: '외부 연동 설정 모양이 올바르지 않습니다.' });
+    return;
+  }
+  void bridge.update(body).then((status) => res.json(status));
+});
+
+app.post('/api/bridge/learn', (_req, res) => {
+  res.json(bridge.listen());
+});
+
+app.post('/api/bridge/test', (req, res) => {
+  const kind = req.body?.kind === 'midi' ? 'midi' : 'osc';
+  bridge.testSend(kind, String(req.body?.address || '/presenter/test'));
+  res.json(bridge.status());
+});
 
 app.get('/api/health', (_req, res) => {
   const license = checkLicense();
@@ -190,12 +217,7 @@ function handle(client: Client, msg: Envelope): void {
     presenter.goto(cueId, slideIndex);
     const after = `${presenter.liveCueId}:${presenter.liveSlideIndex}`;
     if (before !== after) {
-      broadcast('OUT_TRIGGER', {
-        cueId: presenter.liveCueId,
-        slideIndex: presenter.liveSlideIndex,
-        title: presenter.snapshot().currentSlide?.cueTitle || '',
-        section: presenter.snapshot().currentSlide?.section || '',
-      });
+      emitTrigger();
     }
     return;
   }
@@ -297,14 +319,26 @@ function applyLive(payload: Record<string, unknown>): void {
 
   const after = `${presenter.liveCueId}:${presenter.liveSlideIndex}`;
   if (before !== after && (action === 'goto' || action === 'next' || action === 'prev')) {
-    const snap = presenter.snapshot();
-    broadcast('OUT_TRIGGER', {
-      cueId: presenter.liveCueId,
-      slideIndex: presenter.liveSlideIndex,
-      title: snap.currentSlide?.cueTitle || '',
-      section: snap.currentSlide?.section || '',
-    });
+    emitTrigger();
   }
+}
+
+function currentTrigger(): string {
+  const item = presenter.sheet.items.find((row) => row.id === presenter.liveCueId);
+  return item?.slides[presenter.liveSlideIndex]?.triggerValue || '';
+}
+
+function emitTrigger(): void {
+  const snap = presenter.snapshot();
+  const triggerValue = currentTrigger();
+  broadcast('OUT_TRIGGER', {
+    cueId: presenter.liveCueId,
+    slideIndex: presenter.liveSlideIndex,
+    title: snap.currentSlide?.cueTitle || '',
+    section: snap.currentSlide?.section || '',
+    triggerValue,
+  });
+  bridge.sendTrigger(triggerValue);
 }
 
 setInterval(() => {
@@ -324,4 +358,5 @@ setInterval(() => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`서버가 ${PORT} 포트에서 기다립니다.`);
+  void bridge.start();
 });
