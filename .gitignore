@@ -1,0 +1,23 @@
+# 비밀 파일은 올리지 않습니다. 값이 없는 양식(.env.example)만 올립니다.
+비밀파일/*
+!비밀파일/.env.example
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.p8
+*.p12
+
+# 설치·실행 파일과 빌드 결과는 올리지 않습니다.
+EXE/
+node_modules/
+build/
+dist/
+release/
+DerivedData/
+
+# 컴퓨터가 자동으로 만드는 파일은 올리지 않습니다.
+.DS_Store
+xcuserdata/
+*.log
