@@ -1,0 +1,605 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Copy,
+  ImagePlus,
+  Pause,
+  Play,
+  Plus,
+  Save,
+  Search,
+  SkipBack,
+} from 'lucide-react';
+import SearchModal from './SearchModal';
+import { lyricsOf, newId, parseLyrics, PresenterSocket } from '../socket';
+import type { CueItem, MediaFile, PresenterState, SlideStyle } from '../types';
+import { emptyState } from '../types';
+
+const STYLES: { id: SlideStyle; label: string }[] = [
+  { id: 'center', label: '현장 중앙형' },
+  { id: 'broadcast2', label: '방송 하단 2줄형' },
+  { id: 'scripture', label: '말씀 여백형' },
+];
+
+function sectionColor(section: string): string {
+  if (section.includes('후렴')) return '#f59e0b';
+  if (section.includes('절')) return '#38bdf8';
+  if (section.includes('브릿지') || section.includes('브리지')) return '#a78bfa';
+  return '#525252';
+}
+
+function remain(playback: PresenterState['mediaPlayback']): string {
+  const left = Math.max(0, (playback.duration || 0) - (playback.currentTime || 0));
+  const m = Math.floor(left / 60);
+  const s = Math.floor(left % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export default function OperatorApp() {
+  const socketRef = useRef<PresenterSocket | null>(null);
+  const [state, setState] = useState<PresenterState>(emptyState());
+  const [connected, setConnected] = useState(false);
+  const [mode, setMode] = useState<'prep' | 'live'>('prep');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [bibleQ, setBibleQ] = useState('');
+  const [bibleHits, setBibleHits] = useState<{ ref: string; text: string }[]>([]);
+  const [media, setMedia] = useState<MediaFile[]>([]);
+  const [sheets, setSheets] = useState<string[]>([]);
+  const [preview, setPreview] = useState<'main' | 'broadcast' | 'chroma'>('main');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [alertText, setAlertText] = useState('');
+  const [timerMin, setTimerMin] = useState('5');
+  const [copied, setCopied] = useState('');
+  const dragId = useRef<string | null>(null);
+  const digitBuf = useRef('');
+  const digitTimer = useRef(0);
+
+  const selected = state.items.find((item) => item.id === selectedId) || state.items[0] || null;
+
+  useEffect(() => {
+    const socket = new PresenterSocket('operator');
+    socketRef.current = socket;
+    const stop = socket.subscribe((next, ok) => {
+      setState(next);
+      setConnected(ok);
+    });
+    socket.connect();
+    return () => {
+      stop();
+      socket.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId && state.items[0]) setSelectedId(state.items[0].id);
+  }, [state.items, selectedId]);
+
+  useEffect(() => {
+    if (selected) setDraft(lyricsOf(selected));
+  }, [selected?.id]);
+
+  const refreshLists = () => {
+    void fetch('/api/media')
+      .then((res) => res.json())
+      .then((data: { files: MediaFile[] }) => setMedia(data.files || []));
+    void fetch('/api/cuesheets')
+      .then((res) => res.json())
+      .then((data: { names: string[] }) => setSheets(data.names || []));
+  };
+
+  useEffect(() => {
+    refreshLists();
+  }, [state.cueName]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!bibleQ.trim()) {
+        setBibleHits([]);
+        return;
+      }
+      void fetch(`/api/bibles/search?q=${encodeURIComponent(bibleQ.trim())}`)
+        .then((res) => res.json())
+        .then((data: { hits: { ref: string; text: string }[] }) => setBibleHits(data.hits || []));
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [bibleQ]);
+
+  const send = (type: string, payload: unknown = {}) => socketRef.current?.send(type, payload);
+
+  const saveSheet = (items = state.items) => {
+    send('CMD_SAVE', { name: state.cueName, items });
+    window.setTimeout(refreshLists, 300);
+  };
+
+  const updateSelected = (patch: Partial<CueItem>, lyrics?: string) => {
+    if (!selected) return;
+    const items = state.items.map((item) => {
+      if (item.id !== selected.id) return item;
+      const next = { ...item, ...patch };
+      if (lyrics !== undefined) {
+        const slides = parseLyrics(lyrics);
+        next.slides = slides.length > 0 ? slides : item.slides;
+      }
+      return next;
+    });
+    setState((prev) => ({ ...prev, items }));
+    send('CMD_LIVE', { action: 'items', items });
+  };
+
+  const addKind = (kind: CueItem['kind']) => {
+    const item: CueItem = {
+      id: newId('cue'),
+      kind,
+      title: kind === 'song' ? '새 곡' : kind === 'bible' ? '새 성경' : '새 미디어',
+      style: kind === 'bible' ? 'scripture' : 'center',
+      mediaFile: null,
+      slides: [{ id: newId('slide'), section: '', text: '내용을 입력하세요' }],
+    };
+    const items = [...state.items, item];
+    setSelectedId(item.id);
+    send('CMD_LIVE', { action: 'items', items });
+  };
+
+  const copyUrl = async (path: string, label: string) => {
+    const url = `${location.origin}${path}`;
+    await navigator.clipboard.writeText(url);
+    setCopied(label);
+    window.setTimeout(() => setCopied(''), 1500);
+  };
+
+  useEffect(() => {
+    if (mode !== 'live') return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA';
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (searchOpen && event.key === 'Escape') {
+        setSearchOpen(false);
+        return;
+      }
+      if (typing || searchOpen) return;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') {
+        event.preventDefault();
+        send('CMD_LIVE', { action: 'next' });
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        send('CMD_LIVE', { action: 'prev' });
+      } else if (/^[0-9]$/.test(event.key)) {
+        digitBuf.current += event.key;
+        window.clearTimeout(digitTimer.current);
+        digitTimer.current = window.setTimeout(() => {
+          const num = Number(digitBuf.current);
+          digitBuf.current = '';
+          const cueSlides = state.items.find((item) => item.id === state.liveCueId)?.slides || [];
+          if (num >= 1 && state.liveCueId && num <= cueSlides.length) {
+            send('CMD_LIVE', { action: 'goto', cueId: state.liveCueId, slideIndex: num - 1 });
+          }
+        }, 450);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mode, searchOpen, state.items, state.liveCueId]);
+
+  const previewSrc =
+    preview === 'main'
+      ? '/out/main?preview=1'
+      : preview === 'broadcast'
+        ? '/out/broadcast?preview=1'
+        : '/out/broadcast?chroma=green&preview=1';
+
+  const liveItem = state.items.find((item) => item.id === state.liveCueId);
+
+  return (
+    <div className="flex h-full flex-col bg-[#070707] text-neutral-100">
+      <header className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
+        <strong className="text-lg tracking-wide">Smart Presenter</strong>
+        <div className="flex rounded-lg bg-neutral-900 p-1">
+          <button
+            className={`rounded-md px-4 py-2 ${mode === 'prep' ? 'bg-teal-400 text-black' : ''}`}
+            onClick={() => setMode('prep')}
+          >
+            준비 모드
+          </button>
+          <button
+            className={`rounded-md px-4 py-2 ${mode === 'live' ? 'bg-amber-400 text-black' : ''}`}
+            onClick={() => setMode('live')}
+          >
+            송출 모드
+          </button>
+        </div>
+        <div className="ml-auto flex gap-2">
+          {(
+            [
+              ['/out/main', '현장'],
+              ['/out/broadcast', '방송'],
+              ['/out/prompter', '프롬프터'],
+            ] as const
+          ).map(([path, label]) => (
+            <button
+              key={path}
+              className="flex items-center gap-1 rounded border border-neutral-700 px-3 py-2 text-sm"
+              onClick={() => void copyUrl(path, label)}
+            >
+              <Copy size={14} />
+              {label} 주소
+            </button>
+          ))}
+        </div>
+        <span className={`text-sm ${connected ? 'text-teal-300' : 'text-red-400'}`}>
+          {connected ? '연결됨' : '서버 연결 끊김'}
+        </span>
+        {copied && <span className="text-sm text-amber-300">{copied} 주소 복사됨</span>}
+      </header>
+
+      {mode === 'prep' ? (
+        <div className="grid min-h-0 flex-1 grid-cols-[280px_1fr_300px]">
+          <aside className="flex min-h-0 flex-col border-r border-neutral-800 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="font-semibold text-teal-300">순서표</h2>
+              <button className="flex items-center gap-1 rounded bg-teal-400 px-2 py-1 text-sm text-black" onClick={() => saveSheet()}>
+                <Save size={14} /> 저장
+              </button>
+            </div>
+            <div className="mb-2 flex gap-2">
+              <select
+                className="min-w-0 flex-1 rounded border border-neutral-700 bg-black px-2 py-1"
+                value={state.cueName}
+                onChange={(event) => send('CMD_LOAD', { name: event.target.value })}
+              >
+                {[state.cueName, ...sheets.filter((name) => name !== state.cueName)].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="mb-2 flex gap-2">
+              <a
+                className="rounded border border-neutral-700 px-2 py-1 text-sm"
+                href={`/api/cuesheets/${encodeURIComponent(state.cueName)}`}
+                download={`${state.cueName}.json`}
+              >
+                내보내기
+              </a>
+              <label className="cursor-pointer rounded border border-neutral-700 px-2 py-1 text-sm">
+                불러오기
+                <input
+                  type="file"
+                  accept="application/json"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    void file.text().then((text) => {
+                      const data = JSON.parse(text) as { name?: string; items: CueItem[] };
+                      send('CMD_SAVE', { name: data.name || file.name.replace(/\.json$/i, ''), items: data.items });
+                    });
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            <div className="mb-2 flex gap-1">
+              <button className="flex-1 rounded bg-neutral-800 py-1 text-sm" onClick={() => addKind('song')}>
+                <Plus size={14} className="inline" /> 곡
+              </button>
+              <button className="flex-1 rounded bg-neutral-800 py-1 text-sm" onClick={() => addKind('bible')}>
+                성경
+              </button>
+              <button className="flex-1 rounded bg-neutral-800 py-1 text-sm" onClick={() => addKind('media')}>
+                미디어
+              </button>
+            </div>
+            <ul className="min-h-0 flex-1 overflow-auto">
+              {state.items.map((item) => (
+                <li
+                  key={item.id}
+                  draggable
+                  onDragStart={() => {
+                    dragId.current = item.id;
+                  }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={() => {
+                    const from = state.items.findIndex((row) => row.id === dragId.current);
+                    const to = state.items.findIndex((row) => row.id === item.id);
+                    if (from < 0 || to < 0 || from === to) return;
+                    const items = [...state.items];
+                    const [moved] = items.splice(from, 1);
+                    items.splice(to, 0, moved);
+                    send('CMD_LIVE', { action: 'items', items });
+                  }}
+                  className={`mb-1 cursor-grab rounded px-2 py-2 ${selected?.id === item.id ? 'bg-neutral-800' : 'bg-neutral-950'}`}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  <div className="text-xs text-neutral-500">{item.kind === 'song' ? '곡' : item.kind === 'bible' ? '성경' : '미디어'}</div>
+                  <div>{item.title}</div>
+                </li>
+              ))}
+            </ul>
+          </aside>
+
+          <main className="flex min-h-0 flex-col p-4">
+            <input
+              className="mb-2 rounded border border-neutral-700 bg-black px-3 py-2"
+              value={selected?.title || ''}
+              onChange={(event) => updateSelected({ title: event.target.value })}
+              placeholder="제목"
+            />
+            <p className="mb-2 text-sm text-neutral-400">빈 줄로 슬라이드가 나뉩니다. [1절] [후렴] 은 구역 꼬리표입니다.</p>
+            <textarea
+              className="min-h-0 flex-1 resize-none rounded border border-neutral-700 bg-black p-3 leading-7"
+              value={draft}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                updateSelected({}, event.target.value);
+              }}
+            />
+            <div className="mt-3">
+              <div className="mb-1 flex items-center gap-2 text-sm text-teal-300">
+                <Search size={14} /> 성경 빠른 검색
+              </div>
+              <input
+                className="w-full rounded border border-neutral-700 bg-black px-3 py-2"
+                value={bibleQ}
+                onChange={(event) => setBibleQ(event.target.value)}
+                placeholder="예: 시편 23:1"
+              />
+              <div className="mt-2 max-h-28 overflow-auto text-sm">
+                {bibleHits.map((hit) => (
+                  <button
+                    key={hit.ref}
+                    className="block w-full truncate py-1 text-left text-neutral-300"
+                    onClick={() => {
+                      const text = `${hit.ref}\n${hit.text}`;
+                      // 고른 항목이 성경일 때만 덮어쓰고, 곡이면 새 성경 항목을 만듭니다.
+                      if (selected?.kind === 'bible') {
+                        setDraft(text);
+                        updateSelected({ title: hit.ref, kind: 'bible', style: 'scripture' }, text);
+                        return;
+                      }
+                      const item: CueItem = {
+                        id: newId('cue'),
+                        kind: 'bible',
+                        title: hit.ref,
+                        style: 'scripture',
+                        mediaFile: null,
+                        slides: parseLyrics(text),
+                      };
+                      setSelectedId(item.id);
+                      send('CMD_LIVE', { action: 'items', items: [...state.items, item] });
+                    }}
+                  >
+                    {hit.ref} · {hit.text}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </main>
+
+          <aside className="min-h-0 overflow-auto border-l border-neutral-800 p-3">
+            <h2 className="mb-2 font-semibold text-teal-300">서식</h2>
+            {STYLES.map((style) => (
+              <button
+                key={style.id}
+                className={`mb-2 block w-full rounded px-3 py-3 text-left ${selected?.style === style.id ? 'bg-teal-400 text-black' : 'bg-neutral-900'}`}
+                onClick={() => updateSelected({ style: style.id })}
+              >
+                {style.label}
+              </button>
+            ))}
+            <h2 className="mb-2 mt-4 flex items-center gap-1 font-semibold text-teal-300">
+              <ImagePlus size={16} /> 배경 미디어
+            </h2>
+            {media.length === 0 && <p className="text-sm text-neutral-500">data/media 폴더에 영상이나 사진을 넣으세요.</p>}
+            <div className="grid grid-cols-2 gap-2">
+              {media.map((file) => (
+                <button
+                  key={file.name}
+                  className={`overflow-hidden rounded border ${selected?.mediaFile === file.name ? 'border-amber-400' : 'border-neutral-800'}`}
+                  onClick={() => updateSelected({ mediaFile: file.name })}
+                >
+                  {file.kind === 'image' ? (
+                    <img src={file.url} alt={file.name} className="h-20 w-full object-cover" />
+                  ) : (
+                    <div className="flex h-20 items-center justify-center bg-neutral-900 text-xs">영상</div>
+                  )}
+                  <div className="truncate px-1 py-1 text-xs">{file.name}</div>
+                </button>
+              ))}
+            </div>
+            {selected?.mediaFile && (
+              <button className="mt-2 text-sm text-neutral-400" onClick={() => updateSelected({ mediaFile: null })}>
+                배경 빼기
+              </button>
+            )}
+          </aside>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-center gap-3 border-b border-neutral-800 px-4 py-3">
+            <button
+              className={`rounded-lg px-5 py-3 text-lg font-bold ${state.externalSyncLocked ? 'bg-red-600 text-white' : 'bg-neutral-800'}`}
+              onClick={() => send('CMD_LOCK', { locked: !state.externalSyncLocked })}
+            >
+              외부 신호 차단
+            </button>
+            <span>
+              출력 {state.outputs.length}대
+              {state.staleOutputCount > 0 && (
+                <span className="ml-2 rounded bg-red-700 px-2 py-1 text-sm">끊김 경고 {state.staleOutputCount}</span>
+              )}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <input
+                className="w-16 rounded border border-neutral-700 bg-black px-2 py-1"
+                value={timerMin}
+                onChange={(event) => setTimerMin(event.target.value)}
+              />
+              <span className="text-sm">분</span>
+              <button className="rounded bg-neutral-800 px-3 py-2" onClick={() => send('CMD_TIMER', { action: 'start', durationSec: Number(timerMin) * 60 })}>
+                <Play size={16} />
+              </button>
+              <button className="rounded bg-neutral-800 px-3 py-2" onClick={() => send('CMD_TIMER', { action: 'pause' })}>
+                <Pause size={16} />
+              </button>
+              <button className="rounded bg-neutral-800 px-3 py-2" onClick={() => send('CMD_TIMER', { action: 'reset' })}>
+                <SkipBack size={16} />
+              </button>
+              <span className="w-16 text-right text-amber-300">
+                {Math.floor(state.timer.remainingSec / 60)}:{String(state.timer.remainingSec % 60).padStart(2, '0')}
+              </span>
+              <button
+                className="rounded border border-neutral-700 px-3 py-2 text-sm"
+                onClick={() => send('CMD_TRANSITION', { transition: state.transition === 'cut' ? 'fade' : 'cut' })}
+              >
+                전환 {state.transition === 'cut' ? '즉시' : '겹침'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid min-h-0 flex-1 grid-cols-[20%_50%_30%]">
+            <aside className="min-h-0 overflow-auto border-r border-neutral-800 p-2">
+              {state.items.map((item) => (
+                <button
+                  key={item.id}
+                  className={`mb-1 block w-full rounded px-2 py-2 text-left ${item.id === state.liveCueId ? 'bg-amber-400 text-black' : 'bg-neutral-900'}`}
+                  onClick={() => send('CMD_LIVE', { action: 'goto', cueId: item.id, slideIndex: 0 })}
+                >
+                  {item.title}
+                </button>
+              ))}
+            </aside>
+
+            <main className="min-h-0 overflow-auto p-3">
+              <div className="grid grid-cols-3 gap-2">
+                {(liveItem?.slides || []).map((slide, index) => {
+                  const active = state.liveCueId === liveItem?.id && state.liveSlideIndex === index;
+                  return (
+                    <button
+                      key={slide.id}
+                      className={`min-h-28 rounded border p-2 text-left ${active ? 'border-amber-400 bg-neutral-800' : 'border-neutral-800 bg-neutral-950'}`}
+                      onClick={() => liveItem && send('CMD_LIVE', { action: 'goto', cueId: liveItem.id, slideIndex: index })}
+                    >
+                      <div className="mb-2 h-1.5 rounded" style={{ background: sectionColor(slide.section) }} />
+                      <div className="text-xs text-neutral-400">
+                        {index + 1} {slide.section}
+                      </div>
+                      <div className="line-clamp-3 whitespace-pre-wrap text-sm">{slide.text}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-xs text-neutral-500">방향키·스페이스·숫자키로 이동합니다. Cmd+K 또는 Ctrl+K 로 즉석 검색.</p>
+            </main>
+
+            <aside className="flex min-h-0 flex-col gap-2 overflow-auto border-l border-neutral-800 p-3">
+              <div className="flex gap-1">
+                {(
+                  [
+                    ['main', '현장'],
+                    ['broadcast', '방송'],
+                    ['chroma', '크로마키'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    className={`flex-1 rounded py-1 text-sm ${preview === id ? 'bg-amber-400 text-black' : 'bg-neutral-900'}`}
+                    onClick={() => setPreview(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <iframe title="미리보기" src={previewSrc} className="h-40 w-full rounded border border-neutral-800 bg-black" />
+
+              <button
+                className={`rounded-lg py-4 text-lg font-bold ${state.layers.background ? 'bg-neutral-800' : 'bg-sky-700'}`}
+                onClick={() => send('CMD_LIVE', { action: 'layer', layer: 'background', on: !state.layers.background })}
+              >
+                1층 배경 끄기
+              </button>
+              <button
+                className={`rounded-lg py-4 text-lg font-bold ${state.layers.text ? 'bg-neutral-800' : 'bg-sky-700'}`}
+                onClick={() => send('CMD_LIVE', { action: 'layer', layer: 'text', on: !state.layers.text })}
+              >
+                2층 자막 끄기
+              </button>
+              <button
+                className={`rounded-lg py-4 text-lg font-bold ${state.layers.alert ? 'bg-red-700' : 'bg-neutral-800'}`}
+                onClick={() => send('CMD_LIVE', { action: 'layer', layer: 'alert', on: !state.layers.alert })}
+              >
+                3층 화면 가리기
+              </button>
+
+              <div className="rounded border border-neutral-800 p-2">
+                <div className="mb-2 text-sm text-neutral-400">영상 제어 · 남은 시간 {remain(state.mediaPlayback)}</div>
+                <div className="flex gap-2">
+                  <button
+                    className="rounded bg-neutral-800 px-3 py-2"
+                    onClick={() => send('CMD_MEDIA', { playing: !state.mediaPlayback.playing })}
+                  >
+                    {state.mediaPlayback.playing ? '일시정지' : '재생'}
+                  </button>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={state.mediaPlayback.duration || 0}
+                  step={0.1}
+                  value={state.mediaPlayback.currentTime}
+                  className="mt-2 w-full"
+                  onChange={(event) => send('CMD_MEDIA', { currentTime: Number(event.target.value), playing: state.mediaPlayback.playing })}
+                />
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={state.mediaPlayback.volume}
+                  className="mt-2 w-full"
+                  onChange={(event) => send('CMD_MEDIA', { volume: Number(event.target.value) })}
+                />
+              </div>
+
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!alertText.trim()) return;
+                  send('STAGE_ALERT', { level: 'warn', message: alertText.trim(), durationSec: 12 });
+                  setAlertText('');
+                }}
+              >
+                <input
+                  className="w-full rounded border border-neutral-700 bg-black px-3 py-2"
+                  value={alertText}
+                  onChange={(event) => setAlertText(event.target.value)}
+                  placeholder="무대 전달 · 엔터"
+                />
+              </form>
+            </aside>
+          </div>
+        </div>
+      )}
+
+      {searchOpen && (
+        <SearchModal
+          items={state.items}
+          onClose={() => setSearchOpen(false)}
+          onGo={(item) => {
+            const items = [...state.items, item];
+            send('CMD_LIVE', { action: 'items', items });
+            window.setTimeout(() => send('CMD_LIVE', { action: 'goto', cueId: item.id, slideIndex: 0 }), 50);
+            setSearchOpen(false);
+          }}
+          onInsert={(item) => {
+            send('CMD_LIVE', { action: 'insert', item, index: state.items.length });
+            setSearchOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
