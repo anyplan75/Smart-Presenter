@@ -16,6 +16,7 @@ import { BridgeManager } from './bridge/BridgeManager.js';
 import type { BridgeMapping } from './bridge/types.js';
 import { SuggestionEngine } from './ai/SuggestionEngine.js';
 import type { AiSettings } from './ai/types.js';
+import { ScoreLink } from './score/ScoreLink.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const HEARTBEAT_MS = 5000;
@@ -26,6 +27,8 @@ const presenter = new Presenter(ensureStarterCuesheet());
 const bridge = new BridgeManager(presenter);
 bridge.onSlideChange = () => emitTrigger();
 const ai = new SuggestionEngine(presenter);
+const score = new ScoreLink(presenter);
+score.onFollow = () => emitTrigger();
 
 type Client = {
   id: string;
@@ -151,6 +154,14 @@ app.post('/api/ai/whisper', async (req, res) => {
   } catch {
     res.status(502).json({ error: '로컬 인식 서버에 닿지 못했습니다.' });
   }
+});
+
+app.get('/api/score', (_req, res) => {
+  res.json(score.status());
+});
+
+app.post('/api/score', (req, res) => {
+  res.json(score.setEnabled(Boolean(req.body?.enabled)));
 });
 
 app.get('/api/health', (_req, res) => {
@@ -449,4 +460,5 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`서버가 ${PORT} 포트에서 기다립니다.`);
   void bridge.start();
+  score.start();
 });
