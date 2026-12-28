@@ -31,9 +31,13 @@ export function useOutput(role: string) {
       try {
         if ('wakeLock' in navigator) {
           lock = await navigator.wakeLock.request('screen');
+          document.documentElement.dataset.wakeLock = lock ? 'held' : 'none';
+        } else {
+          document.documentElement.dataset.wakeLock = 'unsupported';
         }
       } catch {
         // 브라우저가 거절해도 송출은 계속합니다.
+        document.documentElement.dataset.wakeLock = 'denied';
       }
     };
     void request();

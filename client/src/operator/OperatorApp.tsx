@@ -468,7 +468,12 @@ export default function OperatorApp() {
                   className={`mb-1 block w-full rounded px-2 py-2 text-left ${item.id === state.liveCueId ? 'bg-amber-400 text-black' : 'bg-neutral-900'}`}
                   onClick={() => send('CMD_LIVE', { action: 'goto', cueId: item.id, slideIndex: 0 })}
                 >
-                  {item.title}
+                  <div>{item.title}</div>
+                  {item.kind === 'bible' && (
+                    <div className={`truncate text-xs ${item.id === state.liveCueId ? 'text-black/70' : 'text-neutral-400'}`}>
+                      {item.slides[0]?.text.split('\n').filter((line) => line !== item.title).join(' ') || item.slides[0]?.text}
+                    </div>
+                  )}
                 </button>
               ))}
             </aside>

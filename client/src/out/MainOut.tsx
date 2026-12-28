@@ -6,17 +6,23 @@ export default function MainOut() {
   const { state, connected, socket } = useOutput('out-main');
   const videoRef = useRef<HTMLVideoElement>(null);
   const [shown, setShown] = useState(state.currentSlide?.text || '');
+  const [textOpacity, setTextOpacity] = useState(1);
   const fade = state.transition === 'fade';
 
   useEffect(() => {
     const next = state.layers.text ? state.currentSlide?.text || '' : '';
     if (!fade) {
       setShown(next);
+      setTextOpacity(1);
       return;
     }
-    setShown('');
-    const timer = window.setTimeout(() => setShown(next), 180);
-    return () => window.clearTimeout(timer);
+    // 글자를 잠깐 지웠다가 다시 나타내 부드럽게 바꿉니다.
+    setTextOpacity(0);
+    const hide = window.setTimeout(() => {
+      setShown(next);
+      setTextOpacity(1);
+    }, 220);
+    return () => window.clearTimeout(hide);
   }, [state.currentSlide?.text, state.layers.text, fade]);
 
   useEffect(() => {
@@ -77,7 +83,8 @@ export default function MainOut() {
         <div
           className={`absolute inset-0 z-10 flex p-10 ${
             style === 'broadcast2' ? 'items-end justify-center pb-16' : 'items-center justify-center'
-          } ${style === 'scripture' ? 'px-24' : ''} ${fade ? 'transition-opacity duration-500' : ''}`}
+          } ${style === 'scripture' ? 'px-24' : ''} ${fade ? 'transition-opacity duration-200' : ''}`}
+          style={{ opacity: fade ? textOpacity : 1 }}
         >
           <FitText
             text={shown}
