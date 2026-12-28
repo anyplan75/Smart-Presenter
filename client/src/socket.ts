@@ -2,12 +2,14 @@ import type { Envelope, PresenterState } from './types';
 import { emptyState } from './types';
 
 type Listener = (state: PresenterState, connected: boolean) => void;
+type EventListener = (type: string, payload: unknown) => void;
 
 // 출력 화면은 연결이 끊기면 최대 3초 간격으로 다시 붙습니다.
 export class PresenterSocket {
   private ws: WebSocket | null = null;
   private role: string;
   private listeners = new Set<Listener>();
+  private events = new Set<EventListener>();
   private state: PresenterState = emptyState();
   private connected = false;
   private closed = false;
@@ -23,6 +25,11 @@ export class PresenterSocket {
     this.listeners.add(fn);
     fn(this.state, this.connected);
     return () => this.listeners.delete(fn);
+  }
+
+  onEvent(fn: EventListener): () => void {
+    this.events.add(fn);
+    return () => this.events.delete(fn);
   }
 
   connect(): void {
@@ -73,6 +80,7 @@ export class PresenterSocket {
         this.state = msg.payload as PresenterState;
         this.emit();
       }
+      for (const fn of this.events) fn(msg.type, msg.payload);
     };
 
     ws.onclose = () => {

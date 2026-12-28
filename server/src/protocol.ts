@@ -16,7 +16,8 @@ export type MessageType =
   | 'CMD_TIMER'
   | 'CMD_LOCK'
   | 'CMD_TRANSITION'
-  | 'MEDIA_STATUS';
+  | 'MEDIA_STATUS'
+  | 'AI_SUGGESTION';
 
 export interface Envelope<T = unknown> {
   type: MessageType | string;

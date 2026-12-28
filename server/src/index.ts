@@ -10,9 +10,12 @@ import { listMedia, safeMediaName } from './media.js';
 import { CLIENT_DIST, MEDIA_DIR } from './paths.js';
 import { Presenter } from './presenter.js';
 import { wrap, type Envelope } from './protocol.js';
-import { newId } from './slides.js';
+import { newId, parseLyrics } from './slides.js';
+import type { AiSuggestion } from './ai/types.js';
 import { BridgeManager } from './bridge/BridgeManager.js';
 import type { BridgeMapping } from './bridge/types.js';
+import { SuggestionEngine } from './ai/SuggestionEngine.js';
+import type { AiSettings } from './ai/types.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const HEARTBEAT_MS = 5000;
@@ -22,6 +25,7 @@ ensureSampleBible();
 const presenter = new Presenter(ensureStarterCuesheet());
 const bridge = new BridgeManager(presenter);
 bridge.onSlideChange = () => emitTrigger();
+const ai = new SuggestionEngine(presenter);
 
 type Client = {
   id: string;
@@ -88,6 +92,65 @@ app.post('/api/bridge/test', (req, res) => {
   const kind = req.body?.kind === 'midi' ? 'midi' : 'osc';
   bridge.testSend(kind, String(req.body?.address || '/presenter/test'));
   res.json(bridge.status());
+});
+
+app.get('/api/ai/settings', (_req, res) => {
+  res.json(ai.getSettings());
+});
+
+app.post('/api/ai/settings', (req, res) => {
+  res.json(ai.setSettings(req.body as Partial<AiSettings>));
+});
+
+app.post('/api/ai/hear', (req, res) => {
+  const suggestion = ai.hear(String(req.body?.text || ''));
+  if (suggestion) broadcast('AI_SUGGESTION', suggestion);
+  res.json({ suggestion });
+});
+
+app.post('/api/ai/clear', (_req, res) => {
+  ai.clear();
+  broadcast('AI_SUGGESTION', null);
+  res.json({ ok: true });
+});
+
+app.post('/api/ai/accept', (_req, res) => {
+  const suggestion = ai.current;
+  if (!suggestion) {
+    res.status(404).json({ error: '대기 중인 추천이 없습니다.' });
+    return;
+  }
+  applySuggestion(suggestion);
+  ai.clear();
+  broadcast('AI_SUGGESTION', null);
+  res.json({ ok: true });
+});
+
+app.post('/api/ai/whisper', async (req, res) => {
+  const url = String(req.body?.url || '');
+  if (!/^https?:\/\//.test(url)) {
+    res.status(400).json({ error: '로컬 인식 주소가 올바르지 않습니다.' });
+    return;
+  }
+  try {
+    const audio = Buffer.from(String(req.body?.audio || ''), 'base64');
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': String(req.body?.mime || 'application/octet-stream') },
+      body: audio,
+    });
+    const raw = await upstream.text();
+    let text = raw;
+    try {
+      const parsed = JSON.parse(raw) as { text?: string; result?: string };
+      text = parsed.text || parsed.result || raw;
+    } catch {
+      // 글자만 돌려주는 서버도 그대로 받습니다.
+    }
+    res.json({ text: String(text || '').trim() });
+  } catch {
+    res.status(502).json({ error: '로컬 인식 서버에 닿지 못했습니다.' });
+  }
 });
 
 app.get('/api/health', (_req, res) => {
@@ -321,6 +384,33 @@ function applyLive(payload: Record<string, unknown>): void {
   if (before !== after && (action === 'goto' || action === 'next' || action === 'prev')) {
     emitTrigger();
   }
+}
+
+function applySuggestion(suggestion: AiSuggestion): void {
+  const before = `${presenter.liveCueId}:${presenter.liveSlideIndex}`;
+  if (suggestion.kind === 'slide' && suggestion.cueId) {
+    presenter.goto(suggestion.cueId, suggestion.slideIndex || 0);
+  }
+  if (suggestion.kind === 'bible') {
+    const existing = presenter.sheet.items.find((item) => item.title === suggestion.title);
+    if (existing) {
+      presenter.goto(existing.id, 0);
+    } else {
+      const slides = parseLyrics(`${suggestion.title}\n${suggestion.preview}`);
+      const item = {
+        id: newId('cue'),
+        kind: 'bible' as const,
+        title: suggestion.title,
+        style: 'scripture' as const,
+        mediaFile: null,
+        slides: slides.length > 0 ? slides : [{ id: newId('slide'), section: '', text: suggestion.preview }],
+      };
+      presenter.replaceItems([...presenter.sheet.items, item]);
+      presenter.goto(item.id, 0);
+    }
+  }
+  const after = `${presenter.liveCueId}:${presenter.liveSlideIndex}`;
+  if (before !== after) emitTrigger();
 }
 
 function currentTrigger(): string {

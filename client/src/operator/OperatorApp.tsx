@@ -9,6 +9,12 @@ import {
   Search,
   SkipBack,
 } from 'lucide-react';
+import { startBrowserSpeech } from '../ai/browserSpeech';
+import { startLevelMeter } from '../ai/level';
+import { loadAiSettings, saveAiSettings } from '../ai/settings';
+import type { AiClientSettings, AiSuggestion } from '../ai/types';
+import { startWhisperCapture } from '../ai/whisper';
+import AiModal from './AiModal';
 import BridgeModal from './BridgeModal';
 import SearchModal from './SearchModal';
 import { lyricsOf, newId, parseLyrics, PresenterSocket } from '../socket';
@@ -53,6 +59,13 @@ export default function OperatorApp() {
   const [copied, setCopied] = useState('');
   const [bridgeOpen, setBridgeOpen] = useState(false);
   const [triggerChoices, setTriggerChoices] = useState<string[]>([]);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiSettings, setAiSettings] = useState<AiClientSettings>(() => loadAiSettings());
+  const [listening, setListening] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [aiNote, setAiNote] = useState('');
+  const [suggestion, setSuggestion] = useState<AiSuggestion | null>(null);
+  const listenStop = useRef<(() => void) | null>(null);
   const dragId = useRef<string | null>(null);
   const digitBuf = useRef('');
   const digitTimer = useRef(0);
@@ -66,9 +79,22 @@ export default function OperatorApp() {
       setState(next);
       setConnected(ok);
     });
+    const stopEvent = socket.onEvent((type, payload) => {
+      if (type === 'AI_SUGGESTION') setSuggestion((payload as AiSuggestion | null) || null);
+    });
     socket.connect();
+    void fetch('/api/ai/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bibleEnabled: loadAiSettings().bibleEnabled,
+        lyricEnabled: loadAiSettings().lyricEnabled,
+        threshold: loadAiSettings().threshold,
+      }),
+    }).catch(() => undefined);
     return () => {
       stop();
+      stopEvent();
       socket.close();
     };
   }, []);
@@ -173,6 +199,16 @@ export default function OperatorApp() {
         setSearchOpen(false);
         return;
       }
+      if (suggestion && event.key === 'Escape') {
+        event.preventDefault();
+        void dismissSuggestion();
+        return;
+      }
+      if (suggestion && event.key === 'Enter' && event.shiftKey) {
+        event.preventDefault();
+        void acceptSuggestion();
+        return;
+      }
       if (typing || searchOpen) return;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') {
         event.preventDefault();
@@ -195,7 +231,7 @@ export default function OperatorApp() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, searchOpen, state.items, state.liveCueId]);
+  }, [mode, searchOpen, state.items, state.liveCueId, suggestion]);
 
   const previewSrc =
     preview === 'main'
@@ -205,6 +241,72 @@ export default function OperatorApp() {
         : '/out/broadcast?chroma=green&preview=1';
 
   const liveItem = state.items.find((item) => item.id === state.liveCueId);
+
+  const hearText = (text: string) => {
+    const heard = text.trim();
+    if (!heard) return;
+    void fetch('/api/ai/hear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: heard }),
+    })
+      .then((res) => res.json())
+      .then((data: { suggestion: AiSuggestion | null }) => {
+        if (data.suggestion) setSuggestion(data.suggestion);
+      })
+      .catch(() => setAiNote('추천을 받지 못했습니다.'));
+  };
+
+  const acceptSuggestion = async () => {
+    if (!suggestion) return;
+    await fetch('/api/ai/accept', { method: 'POST' });
+    setSuggestion(null);
+  };
+
+  const dismissSuggestion = async () => {
+    await fetch('/api/ai/clear', { method: 'POST' });
+    setSuggestion(null);
+  };
+
+  const stopListening = () => {
+    listenStop.current?.();
+    listenStop.current = null;
+    setListening(false);
+    setLevel(0);
+  };
+
+  const startListening = async () => {
+    stopListening();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: aiSettings.deviceId ? { deviceId: { exact: aiSettings.deviceId } } : true,
+      });
+      const stopMeter = startLevelMeter(stream, setLevel);
+      let stopEngine: (() => void) | null = null;
+      if (aiSettings.engine === 'local-whisper') {
+        if (!aiSettings.whisperUrl.trim()) {
+          stream.getTracks().forEach((track) => track.stop());
+          stopMeter();
+          setAiNote('로컬 인식 서버 주소를 먼저 넣어 주세요.');
+          return;
+        }
+        stopEngine = startWhisperCapture(stream, aiSettings.whisperUrl.trim(), hearText, setAiNote).stop;
+      } else {
+        const speech = startBrowserSpeech(hearText, setAiNote);
+        stopEngine = () => speech?.stop();
+      }
+      listenStop.current = () => {
+        stopEngine?.();
+        stopMeter();
+        stream.getTracks().forEach((track) => track.stop());
+      };
+      setListening(true);
+      setAiNote('');
+    } catch {
+      setAiNote('마이크를 열 수 없습니다. 텍스트 시뮬레이션은 그대로 쓸 수 있습니다.');
+      setListening(false);
+    }
+  };
 
   return (
     <div className="flex h-full flex-col bg-[#070707] text-neutral-100">
@@ -487,6 +589,18 @@ export default function OperatorApp() {
               <span className="w-16 text-right text-amber-300">
                 {Math.floor(state.timer.remainingSec / 60)}:{String(state.timer.remainingSec % 60).padStart(2, '0')}
               </span>
+              <button
+                className={`rounded px-3 py-2 text-sm ${listening ? 'bg-teal-400 text-black' : 'border border-neutral-700'}`}
+                onClick={() => (listening ? stopListening() : void startListening())}
+              >
+                {listening ? 'AI 듣기 끄기' : 'AI 듣기 켜기'}
+              </button>
+              <span className="inline-block h-2 w-16 overflow-hidden rounded bg-neutral-800" title="입력 크기">
+                <span className="block h-full bg-teal-300" style={{ width: `${Math.round(level * 100)}%` }} />
+              </span>
+              <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setAiOpen(true)}>
+                AI 설정
+              </button>
               <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setBridgeOpen(true)}>
                 외부 연동
               </button>
@@ -608,6 +722,27 @@ export default function OperatorApp() {
                 />
               </div>
 
+              <div className="rounded border border-neutral-800 p-2 text-sm">
+                {suggestion ? (
+                  <div className="rounded-lg border border-amber-400/60 bg-neutral-900 p-3 transition-all duration-300">
+                    <div className="text-xs text-amber-300">AI 추천 대기</div>
+                    <div className="mt-1 text-neutral-300">{suggestion.heard}</div>
+                    <div className="mt-2 font-semibold">{suggestion.title}</div>
+                    <div className="mt-1 whitespace-pre-wrap text-neutral-200">{suggestion.preview}</div>
+                    <div className="mt-3 flex gap-2">
+                      <button className="rounded bg-amber-400 px-3 py-2 text-black" onClick={() => void acceptSuggestion()}>
+                        즉시 송출 (Shift+Enter)
+                      </button>
+                      <button className="rounded border border-neutral-600 px-3 py-2" onClick={() => void dismissSuggestion()}>
+                        무시 (Esc)
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-neutral-500">{aiNote || 'AI 추천 대기 · 아직 후보가 없습니다.'}</div>
+                )}
+              </div>
+
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -626,6 +761,21 @@ export default function OperatorApp() {
             </aside>
           </div>
         </div>
+      )}
+
+      {aiOpen && (
+        <AiModal
+          settings={aiSettings}
+          onChange={(next) => {
+            setAiSettings(next);
+            saveAiSettings(next);
+          }}
+          onClose={() => setAiOpen(false)}
+          onSimulate={(text) => {
+            hearText(text);
+            setAiOpen(false);
+          }}
+        />
       )}
 
       {bridgeOpen && (
