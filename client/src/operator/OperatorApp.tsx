@@ -65,6 +65,8 @@ export default function OperatorApp() {
   const [level, setLevel] = useState(0);
   const [aiNote, setAiNote] = useState('');
   const [suggestion, setSuggestion] = useState<AiSuggestion | null>(null);
+  const [scoreOn, setScoreOn] = useState(false);
+  const [scoreNote, setScoreNote] = useState('스코어 연동 꺼짐');
   const listenStop = useRef<(() => void) | null>(null);
   const dragId = useRef<string | null>(null);
   const digitBuf = useRef('');
@@ -83,6 +85,17 @@ export default function OperatorApp() {
       if (type === 'AI_SUGGESTION') setSuggestion((payload as AiSuggestion | null) || null);
     });
     socket.connect();
+    const scoreTimer = window.setInterval(() => {
+      void fetch('/api/score')
+        .then((res) => res.json())
+        .then((status: { enabled?: boolean; note?: string; bar?: number | null; title?: string }) => {
+          setScoreOn(Boolean(status.enabled));
+          const bar = status.bar ? ` · ${status.bar}마디` : '';
+          const title = status.title ? ` · ${status.title}` : '';
+          setScoreNote(`${status.note || ''}${title}${bar}`);
+        })
+        .catch(() => undefined);
+    }, 1000);
     void fetch('/api/ai/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -95,6 +108,7 @@ export default function OperatorApp() {
     return () => {
       stop();
       stopEvent();
+      window.clearInterval(scoreTimer);
       socket.close();
     };
   }, []);
@@ -601,6 +615,26 @@ export default function OperatorApp() {
               <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setAiOpen(true)}>
                 AI 설정
               </button>
+              <button
+                className={`rounded px-3 py-2 text-sm ${scoreOn ? 'bg-amber-300 text-black' : 'border border-neutral-700'}`}
+                onClick={() => {
+                  void fetch('/api/score', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: !scoreOn }),
+                  })
+                    .then((res) => res.json())
+                    .then((status: { enabled?: boolean; note?: string }) => {
+                      setScoreOn(Boolean(status.enabled));
+                      setScoreNote(status.note || '');
+                    });
+                }}
+              >
+                {scoreOn ? '스코어 연동 끄기' : '스코어 연동 켜기'}
+              </button>
+              <span className="max-w-48 truncate text-xs text-neutral-400" title={scoreNote}>
+                {scoreNote}
+              </span>
               <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setBridgeOpen(true)}>
                 외부 연동
               </button>
