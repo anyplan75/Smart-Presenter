@@ -16,6 +16,13 @@ build/
 dist/
 release/
 DerivedData/
+client/dist/
+server/dist/
+
+# 현장에서 넣는 큰 미디어와 저장한 순서표는 이 컴퓨터에만 둡니다.
+data/media/*
+!data/media/.gitkeep
+data/cuesheets/*.json
 
 # 컴퓨터가 자동으로 만드는 파일은 올리지 않습니다.
 .DS_Store

@@ -1,0 +1,60 @@
+import { useEffect, useMemo, useState } from 'react';
+import FitText from './FitText';
+import { useOutput } from './useOutput';
+
+// 한 줄이 다시 접히지 않게 짧게 자르고, 두 줄씩 묶습니다.
+function twoLinePages(text: string): string[] {
+  const limit = 18;
+  const lines = text.split('\n').flatMap((line) => {
+    const words = line.trim();
+    if (!words) return [];
+    if (words.length <= limit) return [words];
+    const parts: string[] = [];
+    for (let i = 0; i < words.length; i += limit) parts.push(words.slice(i, i + limit));
+    return parts;
+  });
+  const pages: string[] = [];
+  for (let i = 0; i < lines.length; i += 2) pages.push(lines.slice(i, i + 2).join('\n'));
+  return pages.length > 0 ? pages : [''];
+}
+
+export default function BroadcastOut() {
+  const { state, connected } = useOutput('out-broadcast');
+  const chroma = new URLSearchParams(window.location.search).get('chroma');
+  const background = chroma === 'green' ? '#00b140' : chroma === 'blue' ? '#0047bb' : 'transparent';
+  const pages = useMemo(() => {
+    const text = state.layers.text ? state.currentSlide?.text || '' : '';
+    return twoLinePages(text);
+  }, [state.currentSlide?.text, state.layers.text]);
+  const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    setPage(0);
+    if (pages.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setPage((prev) => (prev + 1) % pages.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [pages]);
+
+  const text = pages[page] || '';
+
+  return (
+    <div className="relative h-full w-full overflow-hidden" style={{ background }}>
+      {!connected && (
+        <div className="absolute left-3 top-3 rounded bg-red-700 px-3 py-1 text-sm text-white">다시 연결하는 중</div>
+      )}
+      {state.layers.alert && <div className="absolute inset-0 bg-black" />}
+      {!state.layers.alert && text && (
+        <div className="absolute inset-x-0 bottom-0 flex h-[28%] items-end justify-center px-10 pb-8">
+          <FitText
+            text={text}
+            maxPx={48}
+            nowrapLines
+            className="w-full text-center font-semibold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
