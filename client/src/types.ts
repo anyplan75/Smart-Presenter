@@ -5,6 +5,7 @@ export interface Slide {
   id: string;
   section: string;
   text: string;
+  triggerValue?: string;
 }
 
 export interface CueItem {

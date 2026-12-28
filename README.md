@@ -20,6 +20,8 @@ npm run dev
 
 방송 화면을 초록·파랑 배경으로 바꾸려면 주소 뒤에 `?chroma=green` 또는 `?chroma=blue`를 붙입니다.
 
+송출 모드의 `외부 연동`에서 OSC·MIDI를 켭니다. OSC로 다음 장을 시험하려면 서버가 켜진 뒤 `npm run test:osc -w server`를 실행합니다.
+
 ## 자료 넣는 곳
 
 - `data/media/`: 배경 영상(MP4)과 사진(JPG, PNG)
