@@ -39,6 +39,8 @@ export class Presenter {
     if (first) {
       this.liveCueId = first.id;
       this.liveSlideIndex = 0;
+      // 처음부터 영상이 붙어 있으면 현장 화면이 바로 재생하게 합니다.
+      this.mediaPlayback.playing = Boolean(first.mediaFile && first.mediaFile.toLowerCase().endsWith('.mp4'));
     }
   }
 
@@ -86,6 +88,8 @@ export class Presenter {
     const first = sheet.items[0];
     this.liveCueId = first ? first.id : null;
     this.liveSlideIndex = 0;
+    this.mediaPlayback.currentTime = 0;
+    this.mediaPlayback.playing = Boolean(first?.mediaFile && first.mediaFile.toLowerCase().endsWith('.mp4'));
     this.emit();
     return true;
   }

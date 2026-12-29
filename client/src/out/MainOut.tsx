@@ -13,6 +13,7 @@ export default function MainOut() {
   const { state, connected, socket } = useOutput('out-main');
   const videoA = useRef<HTMLVideoElement>(null);
   const videoB = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeSlot = useRef<0 | 1>(0);
   const shownUrl = useRef('');
   const [slot, setSlot] = useState<0 | 1>(0);
@@ -106,6 +107,29 @@ export default function MainOut() {
     };
   }, [socket, slot]);
 
+  // 스위처의 창 없는 브라우저는 video 그림을 못 가져갈 때가 있습니다.
+  // 같은 장면을 canvas에 그려 두면 현장 화면과 스위처가 같은 배경을 봅니다.
+  useEffect(() => {
+    let frame = 0;
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const video = activeSlot.current === 0 ? videoA.current : videoB.current;
+      if (canvas && isVideo && video && video.readyState >= 2 && video.videoWidth > 0) {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      } else if (canvas && !isVideo && canvas.width > 0) {
+        canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      frame = window.requestAnimationFrame(draw);
+    };
+    frame = window.requestAnimationFrame(draw);
+    return () => window.cancelAnimationFrame(frame);
+  }, [isVideo, slot]);
+
   const style = slide?.style || 'center';
   const align = slide?.textAlign || 'center';
   const scale = slide?.fontSizeScale || 1;
@@ -122,14 +146,19 @@ export default function MainOut() {
         <video
           ref={videoA}
           className="absolute inset-0 h-full w-full object-cover"
-          style={{ opacity: isVideo && slot === 0 ? 1 : 0 }}
+          style={{ opacity: 0 }}
           playsInline
         />
         <video
           ref={videoB}
           className="absolute inset-0 h-full w-full object-cover"
-          style={{ opacity: isVideo && slot === 1 ? 1 : 0 }}
+          style={{ opacity: 0 }}
           playsInline
+        />
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ opacity: isVideo ? 1 : 0 }}
         />
         {imageUrl && <img className="absolute inset-0 h-full w-full object-cover" src={imageUrl} alt="" />}
       </div>
