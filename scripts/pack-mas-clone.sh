@@ -5,12 +5,25 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:-1.0}"
 BUILD_VERSION="${2:-1}"
 APP="$ROOT/release/mas-arm64/Smart Presenter.app"
-ELECTRON_APP="$ROOT/node_modules/electron/dist/Electron.app"
+ELECTRON_DIR="$ROOT/build/mas-electron"
+ELECTRON_APP="$ELECTRON_DIR/Electron.app"
 RUNTIME="$ROOT/build/mas-runtime/node_modules"
 PROFILE="$ROOT/build/mas/Smart_Presenter_Mac_App_Store.provisionprofile"
+ELECTRON_VERSION="$(node -p "require('$ROOT/node_modules/electron/package.json').version")"
 
 if [[ ! -d "$ELECTRON_APP" ]]; then
-  echo "Electron 앱이 없습니다." >&2
+  mkdir -p "$ELECTRON_DIR"
+  curl -L --fail --retry 4 --retry-delay 4 \
+    -o "$ELECTRON_DIR/electron-mas-arm64.zip" \
+    "https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-mas-arm64.zip"
+  ditto -x -k "$ELECTRON_DIR/electron-mas-arm64.zip" "$ELECTRON_DIR"
+fi
+if [[ ! -d "$ELECTRON_APP" ]]; then
+  echo "Mac App Store용 Electron 앱이 없습니다." >&2
+  exit 1
+fi
+if [[ -d "$ELECTRON_APP/Contents/Frameworks/Squirrel.framework" ]]; then
+  echo "일반 Electron 빌드는 Mac App Store 샌드박스에서 실행되지 않습니다." >&2
   exit 1
 fi
 if [[ ! -d "$RUNTIME" ]]; then
@@ -86,8 +99,18 @@ mv "$STAGE/main.cjs" "$STAGE/desktop/main.cjs"
 npx asar pack "$STAGE" "$APP/Contents/Resources/app.asar"
 rm -rf "$STAGE"
 
+# 샌드박스는 앱 바깥 package.json 읽기를 막습니다. 서버 모듈 탐색이 묶음 안에서 끝나게 합니다.
+cat > "$APP/Contents/Resources/package.json" <<'EOF'
+{
+  "name": "smart-presenter-resources",
+  "private": true,
+  "type": "module"
+}
+EOF
+
 mkdir -p "$APP/Contents/Resources/server" "$APP/Contents/Resources/client"
 cp -cR "$ROOT/server/dist" "$APP/Contents/Resources/server/dist"
+cp "$ROOT/server/package.json" "$APP/Contents/Resources/server/package.json"
 cp -cR "$ROOT/client/dist" "$APP/Contents/Resources/client/dist"
 cp -cR "$RUNTIME" "$APP/Contents/Resources/node_modules"
 cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"

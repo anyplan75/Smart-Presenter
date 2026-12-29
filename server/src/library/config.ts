@@ -18,7 +18,9 @@ function resolveUserPath(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return path.join(LIBRARY_DIR, 'bibles');
   if (path.isAbsolute(trimmed)) return trimmed;
-  return path.resolve(ROOT, trimmed);
+  // 맥 앱 샌드박스는 앱 묶음 안에 쓰지 못합니다. 상대 경로는 쓰기 가능한 자료 폴더 기준으로 풉니다.
+  const base = process.env.SMART_PRESENTER_DATA ? path.dirname(DATA) : ROOT;
+  return path.resolve(base, trimmed);
 }
 
 export function defaultLibraryConfig(): LibraryConfig {

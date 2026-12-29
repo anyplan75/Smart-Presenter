@@ -46,7 +46,7 @@ for dirpath, dirnames, filenames in os.walk(app):
 files.sort(key=lambda p: len(str(p)), reverse=True)
 for path in files:
     subprocess.check_call([
-        "codesign", "--force", "--timestamp", "--options", "runtime",
+        "codesign", "--force", "--timestamp",
         "--entitlements", entitlements, "--sign", identity, str(path),
     ])
 print(f"앱 내부 서명 파일 수: {len(files)}")
@@ -54,9 +54,9 @@ PY
 
 for helper in "$APP"/Contents/Frameworks/*.app; do
   [[ -d "$helper" ]] || continue
-  codesign --force --timestamp --options runtime --entitlements "$CHILD_ENT" --sign "$IDENTITY" "$helper"
+  codesign --force --timestamp --entitlements "$CHILD_ENT" --sign "$IDENTITY" "$helper"
 done
 
-codesign --force --timestamp --options runtime --entitlements "$APP_ENT" --sign "$IDENTITY" "$APP"
+codesign --force --timestamp --entitlements "$APP_ENT" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 echo "맥 앱을 Mac App Distribution 신원으로 서명했습니다."
