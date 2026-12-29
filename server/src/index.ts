@@ -2,14 +2,20 @@ import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
+import multer from 'multer';
 import { ensureSampleBible, listBibleFiles, searchBible } from './bibles.js';
 import { ensureStarterCuesheet, listCuesheets, loadCuesheet, safeCueName } from './cues.js';
+import { draftFromBulletin, draftsToItems, extractText, HangulLockedError } from './importer/index.js';
+import { ensureSampleHwpx } from './importer/sample-hwpx.js';
 import { checkLicense } from './license.js';
+import { libraryStatus, scanLibrary, searchLibrary, updateLibraryConfig } from './library/index.js';
+import { ensureLibrarySamples } from './library/samples.js';
 import { listMedia, safeMediaName } from './media.js';
 import { CLIENT_DIST, MEDIA_DIR } from './paths.js';
 import { Presenter } from './presenter.js';
-import { wrap, type Envelope } from './protocol.js';
+import { wrap, type CueItem, type Envelope, type GlobalStyle } from './protocol.js';
 import { newId, parseLyrics } from './slides.js';
 import type { AiSuggestion } from './ai/types.js';
 import { BridgeManager } from './bridge/BridgeManager.js';
@@ -23,7 +29,21 @@ const HEARTBEAT_MS = 5000;
 const STALE_MS = 15000;
 
 ensureSampleBible();
+ensureLibrarySamples();
+scanLibrary();
+void ensureSampleHwpx().catch(() => undefined);
 const presenter = new Presenter(ensureStarterCuesheet());
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+function localIPv4(): string[] {
+  const found: string[] = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) found.push(net.address);
+    }
+  }
+  return found;
+}
 const bridge = new BridgeManager(presenter);
 bridge.onSlideChange = () => emitTrigger();
 const ai = new SuggestionEngine(presenter);
@@ -72,7 +92,17 @@ presenter.onChange(() => {
 });
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+app.use(express.json({ limit: '20mb' }));
 
 app.get('/api/bridge', (_req, res) => {
   res.json(bridge.status());
@@ -167,6 +197,73 @@ app.post('/api/score', (req, res) => {
 app.get('/api/health', (_req, res) => {
   const license = checkLicense();
   res.json({ ok: license.ok, license: license.reason });
+});
+
+app.get('/api/info', (_req, res) => {
+  const ips = localIPv4();
+  res.json({
+    port: PORT,
+    ips,
+    host: ips[0] || '127.0.0.1',
+    operator: `http://${ips[0] || '127.0.0.1'}:${PORT}/`,
+  });
+});
+
+app.get('/api/library', (_req, res) => {
+  res.json(libraryStatus());
+});
+
+app.post('/api/library', (req, res) => {
+  res.json(updateLibraryConfig(req.body || {}));
+});
+
+app.post('/api/library/scan', (_req, res) => {
+  scanLibrary();
+  res.json(libraryStatus());
+});
+
+app.get('/api/library/search', (req, res) => {
+  res.json(searchLibrary(String(req.query.q || '')));
+});
+
+app.post('/api/import/preview', upload.single('file'), async (req, res) => {
+  try {
+    const extracted = await extractText({
+      text: typeof req.body?.text === 'string' ? req.body.text : undefined,
+      filename: req.file?.originalname || String(req.body?.filename || ''),
+      mime: req.file?.mimetype || String(req.body?.mime || ''),
+      buffer: req.file?.buffer,
+    });
+    const drafted = draftFromBulletin(extracted.text);
+    res.json({ text: extracted.text, kind: extracted.kind, ...drafted });
+  } catch (error) {
+    if (error instanceof HangulLockedError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    res.status(400).json({ error: '주보 글을 읽지 못했습니다. 파일 형식과 글자 인코딩을 확인해 주세요.' });
+  }
+});
+
+app.post('/api/import/apply', (req, res) => {
+  const drafts = Array.isArray(req.body?.drafts) ? req.body.drafts : [];
+  const items = draftsToItems(drafts);
+  const mode = req.body?.mode === 'append' ? 'append' : 'replace';
+  presenter.replaceItems(mode === 'append' ? [...presenter.sheet.items, ...items] : items);
+  presenter.save();
+  res.json({ items: presenter.sheet.items });
+});
+
+app.post('/api/import/items', (req, res) => {
+  const items = Array.isArray(req.body?.items) ? (req.body.items as CueItem[]) : [];
+  if (items.length === 0) {
+    res.status(400).json({ error: '반영할 순서가 없습니다.' });
+    return;
+  }
+  const mode = req.body?.mode === 'append' ? 'append' : 'replace';
+  presenter.replaceItems(mode === 'append' ? [...presenter.sheet.items, ...items] : items);
+  presenter.save();
+  res.json({ items: presenter.sheet.items });
 });
 
 app.get('/api/media', (_req, res) => {
@@ -320,10 +417,18 @@ function handle(client: Client, msg: Envelope): void {
     if (typeof payload.name === 'string' && safeCueName(payload.name)) {
       presenter.rename(safeCueName(payload.name) as string);
     }
+    if (payload.globalStyle && typeof payload.globalStyle === 'object') {
+      presenter.setGlobalStyle(payload.globalStyle as Partial<GlobalStyle>);
+    }
     if (Array.isArray(payload.items)) {
       presenter.replaceItems(payload.items as Presenter['sheet']['items']);
     }
     presenter.save();
+    return;
+  }
+
+  if (msg.type === 'CMD_STYLE') {
+    presenter.setGlobalStyle((payload.globalStyle || payload) as Partial<GlobalStyle>);
     return;
   }
 

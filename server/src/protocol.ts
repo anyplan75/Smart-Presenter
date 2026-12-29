@@ -17,7 +17,8 @@ export type MessageType =
   | 'CMD_LOCK'
   | 'CMD_TRANSITION'
   | 'MEDIA_STATUS'
-  | 'AI_SUGGESTION';
+  | 'AI_SUGGESTION'
+  | 'CMD_STYLE';
 
 export interface Envelope<T = unknown> {
   type: MessageType | string;
@@ -33,6 +34,17 @@ export type LayerFlags = {
 };
 
 export type SlideStyle = 'center' | 'broadcast2' | 'scripture';
+
+export type StyleTemplate = 'main_center' | 'broadcast_lower' | 'bible_margin';
+export type StyleAlign = 'left' | 'center' | 'right';
+
+export interface GlobalStyle {
+  template: StyleTemplate;
+  fontSizeScale: number;
+  textAlign: StyleAlign;
+  backgroundMediaUrl: string | null;
+  transition: 'cut' | 'fade';
+}
 
 export type CueKind = 'song' | 'bible' | 'media';
 
@@ -50,11 +62,15 @@ export interface CueItem {
   style: SlideStyle;
   mediaFile: string | null;
   slides: Slide[];
+  unlinked?: boolean;
+  useOverride?: boolean;
+  overrideStyle?: Partial<GlobalStyle>;
 }
 
 export interface CueSheet {
   name: string;
   items: CueItem[];
+  globalStyle?: GlobalStyle;
 }
 
 export interface MediaPlayback {
@@ -82,6 +98,9 @@ export interface PublicSlide {
   slideIndex: number;
   section: string;
   text: string;
+  fontSizeScale?: number;
+  textAlign?: StyleAlign;
+  look?: GlobalStyle;
 }
 
 export interface PresenterState {
@@ -99,6 +118,7 @@ export interface PresenterState {
   items: CueItem[];
   outputs: { id: string; role: string; stale: boolean }[];
   staleOutputCount: number;
+  globalStyle: GlobalStyle;
 }
 
 export function wrap<T>(type: string, source: string, payload: T): Envelope<T> {

@@ -17,8 +17,11 @@ export class PresenterSocket {
   private beat: number | null = null;
   private reconnectTimer: number | null = null;
 
-  constructor(role: string) {
+  private base: string;
+
+  constructor(role: string, base = '') {
     this.role = role;
+    this.base = base.replace(/\/$/, '');
   }
 
   subscribe(fn: Listener): () => void {
@@ -55,8 +58,16 @@ export class PresenterSocket {
   }
 
   private open(): void {
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    let wsUrl = '';
+    if (this.base) {
+      const url = new URL(this.base);
+      const proto = url.protocol === 'https:' ? 'wss' : 'ws';
+      wsUrl = `${proto}://${url.host}/ws`;
+    } else {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      wsUrl = `${proto}://${location.host}/ws`;
+    }
+    const ws = new WebSocket(wsUrl);
     this.ws = ws;
 
     ws.onopen = () => {

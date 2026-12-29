@@ -38,6 +38,9 @@ export default function BroadcastOut() {
   }, [pages]);
 
   const text = pages[page] || '';
+  const scale = state.currentSlide?.fontSizeScale || 1;
+  const align = state.currentSlide?.textAlign || 'center';
+  const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
 
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background }}>
@@ -49,9 +52,9 @@ export default function BroadcastOut() {
         <div className="absolute inset-x-0 bottom-0 flex h-[28%] items-end justify-center px-10 pb-8">
           <FitText
             text={text}
-            maxPx={48}
+            maxPx={Math.round(48 * scale)}
             nowrapLines
-            className="w-full text-center font-semibold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+            className={`w-full font-semibold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] ${alignClass}`}
           />
         </div>
       )}

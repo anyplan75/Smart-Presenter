@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeText } from './library/decode.js';
+import { resolvedLibraryPaths } from './library/config.js';
 import { BIBLE_DIR } from './paths.js';
 
 export interface BibleHit {
@@ -88,20 +90,65 @@ export function ensureSampleBible(): void {
   }
 }
 
-function readBibles(): { file: string; data: BibleFile }[] {
-  if (!fs.existsSync(BIBLE_DIR)) return [];
-  return fs
-    .readdirSync(BIBLE_DIR)
-    .filter((name) => name.toLowerCase().endsWith('.json'))
-    .flatMap((name) => {
-      try {
-        const data = JSON.parse(fs.readFileSync(path.join(BIBLE_DIR, name), 'utf8')) as BibleFile;
+function bibleDirs(): string[] {
+  const dirs = [BIBLE_DIR];
+  try {
+    dirs.push(resolvedLibraryPaths().bibles);
+  } catch {
+    // 라이브러리 설정이 없어도 기본 성경 폴더는 읽습니다.
+  }
+  return [...new Set(dirs)];
+}
+
+function parseBibleTxt(name: string, text: string): BibleFile | null {
+  const books = new Map<string, Book>();
+  const blocks = text.replace(/\r\n/g, '\n').split(/\n\s*\n/);
+  for (const block of blocks) {
+    const lines = block.split('\n').map((line) => line.trim()).filter(Boolean);
+    if (lines.length < 2) continue;
+    const ref = lines[0].match(/^(.+?)\s*(\d+)\s*[:장]\s*(\d+)\s*절?$/);
+    if (!ref) continue;
+    const bookName = ref[1].trim();
+    const chapterNo = Number(ref[2]);
+    const verseNo = Number(ref[3]);
+    const body = lines.slice(1).join('\n');
+    const book = books.get(bookName) || { name: bookName, abbr: [], chapters: [] };
+    let chapter = book.chapters.find((item) => item.chapter === chapterNo);
+    if (!chapter) {
+      chapter = { chapter: chapterNo, verses: [] };
+      book.chapters.push(chapter);
+    }
+    chapter.verses.push({ verse: verseNo, text: body });
+    books.set(bookName, book);
+  }
+  if (books.size === 0) return null;
+  return { name, books: [...books.values()] };
+}
+
+function readDir(dir: string): { file: string; data: BibleFile }[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).flatMap((name) => {
+    const lower = name.toLowerCase();
+    const file = path.join(dir, name);
+    try {
+      if (lower.endsWith('.json')) {
+        const data = JSON.parse(fs.readFileSync(file, 'utf8')) as BibleFile;
         if (!data || !Array.isArray(data.books)) return [];
         return [{ file: name, data }];
-      } catch {
-        return [];
       }
-    });
+      if (lower.endsWith('.txt')) {
+        const data = parseBibleTxt(name, decodeText(fs.readFileSync(file)));
+        return data ? [{ file: name, data }] : [];
+      }
+    } catch {
+      return [];
+    }
+    return [];
+  });
+}
+
+function readBibles(): { file: string; data: BibleFile }[] {
+  return bibleDirs().flatMap((dir) => readDir(dir));
 }
 
 function bookMatches(book: Book, token: string): boolean {
@@ -169,6 +216,5 @@ export function searchBible(query: string): BibleHit[] {
 }
 
 export function listBibleFiles(): string[] {
-  if (!fs.existsSync(BIBLE_DIR)) return [];
-  return fs.readdirSync(BIBLE_DIR).filter((name) => name.toLowerCase().endsWith('.json'));
+  return readBibles().map((row) => row.file);
 }

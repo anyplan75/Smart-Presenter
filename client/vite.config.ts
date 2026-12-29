@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 // 개발 중에는 화면(5173)이 서버(8787)로 API·웹소켓·미디어를 넘깁니다.
 export default defineConfig({
+  base: process.env.CAPACITOR === '1' ? './' : '/',
   plugins: [react(), tailwindcss()],
   server: {
     host: true,

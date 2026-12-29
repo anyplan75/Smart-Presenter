@@ -1,6 +1,7 @@
 import type {
   CueItem,
   CueSheet,
+  GlobalStyle,
   MediaPlayback,
   PresenterState,
   SlideStyle,
@@ -8,6 +9,7 @@ import type {
 } from './protocol.js';
 import { defaultStyle, locate, newId, parseLyrics } from './slides.js';
 import { loadCuesheet, saveCuesheet } from './cues.js';
+import { DEFAULT_GLOBAL_STYLE, normalizeGlobalStyle } from './style.js';
 
 type Listener = () => void;
 
@@ -31,7 +33,8 @@ export class Presenter {
   private listeners = new Set<Listener>();
 
   constructor(sheet: CueSheet) {
-    this.sheet = sheet;
+    this.sheet = { ...sheet, globalStyle: normalizeGlobalStyle(sheet.globalStyle || DEFAULT_GLOBAL_STYLE) };
+    this.transition = this.sheet.globalStyle?.transition || 'cut';
     const first = sheet.items[0];
     if (first) {
       this.liveCueId = first.id;
@@ -50,7 +53,7 @@ export class Presenter {
 
   snapshot(): PresenterState {
     this.refreshTimer();
-    const { current, next } = locate(this.sheet.items, this.liveCueId, this.liveSlideIndex);
+    const { current, next } = locate(this.sheet.items, this.liveCueId, this.liveSlideIndex, this.sheet);
     const stale = this.outputs.filter((item) => item.stale);
     return {
       externalSyncLocked: this.externalSyncLocked,
@@ -67,6 +70,7 @@ export class Presenter {
       items: this.sheet.items,
       outputs: this.outputs.map((item) => ({ ...item })),
       staleOutputCount: stale.length,
+      globalStyle: normalizeGlobalStyle(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE),
     };
   }
 
@@ -77,7 +81,8 @@ export class Presenter {
   load(name: string): boolean {
     const sheet = loadCuesheet(name);
     if (!sheet) return false;
-    this.sheet = sheet;
+    this.sheet = { ...sheet, globalStyle: normalizeGlobalStyle(sheet.globalStyle || DEFAULT_GLOBAL_STYLE) };
+    this.transition = this.sheet.globalStyle?.transition || this.transition;
     const first = sheet.items[0];
     this.liveCueId = first ? first.id : null;
     this.liveSlideIndex = 0;
@@ -185,7 +190,16 @@ export class Presenter {
 
   setTransition(transition: 'cut' | 'fade'): void {
     this.transition = transition;
+    this.sheet.globalStyle = normalizeGlobalStyle({ ...(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE), transition });
     this.emit();
+  }
+
+  setGlobalStyle(patch: Partial<GlobalStyle>): GlobalStyle {
+    const next = normalizeGlobalStyle({ ...(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE), ...patch });
+    this.sheet.globalStyle = next;
+    this.transition = next.transition;
+    this.emit();
+    return next;
   }
 
   setMedia(patch: Partial<MediaPlayback>): void {

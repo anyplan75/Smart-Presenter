@@ -1,4 +1,5 @@
-import type { CueItem, PublicSlide, Slide, SlideStyle } from './protocol.js';
+import type { CueItem, CueSheet, PublicSlide, Slide, SlideStyle } from './protocol.js';
+import { applyResolvedLook, resolveItemStyle } from './style.js';
 
 export function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -40,25 +41,32 @@ export function flatten(items: CueItem[]): { item: CueItem; slide: Slide; index:
   return rows;
 }
 
-export function toPublic(item: CueItem, slide: Slide, slideIndex: number): PublicSlide {
-  const mediaFile = item.mediaFile;
-  return {
+export function toPublic(item: CueItem, slide: Slide, slideIndex: number, sheet?: CueSheet): PublicSlide {
+  const look = sheet ? resolveItemStyle(sheet, item) : null;
+  const mediaFile = item.mediaFile || look?.backgroundMediaUrl || null;
+  const base: PublicSlide = {
     cueId: item.id,
     cueTitle: item.title,
     kind: item.kind,
     style: item.style,
     mediaFile,
-    mediaUrl: mediaFile ? `/media/${encodeURIComponent(mediaFile)}` : null,
+    mediaUrl: mediaFile
+      ? mediaFile.startsWith('/') || mediaFile.startsWith('http')
+        ? mediaFile
+        : `/media/${encodeURIComponent(mediaFile)}`
+      : null,
     slideIndex,
     section: slide.section,
     text: slide.text,
   };
+  return look ? applyResolvedLook(base, look) : base;
 }
 
 export function locate(
   items: CueItem[],
   cueId: string | null,
   slideIndex: number,
+  sheet?: CueSheet,
 ): { current: PublicSlide | null; next: PublicSlide | null } {
   const rows = flatten(items);
   if (rows.length === 0) return { current: null, next: null };
@@ -70,8 +78,8 @@ export function locate(
   const cur = rows[at];
   const nxt = rows[at + 1] ?? null;
   return {
-    current: toPublic(cur.item, cur.slide, cur.index),
-    next: nxt ? toPublic(nxt.item, nxt.slide, nxt.index) : null,
+    current: toPublic(cur.item, cur.slide, cur.index, sheet),
+    next: nxt ? toPublic(nxt.item, nxt.slide, nxt.index, sheet) : null,
   };
 }
 

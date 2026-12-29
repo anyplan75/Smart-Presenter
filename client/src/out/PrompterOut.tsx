@@ -21,6 +21,9 @@ export default function PrompterOut() {
   const alert = state.stageAlert && state.stageAlert.until > Date.now() ? state.stageAlert : null;
   const alertBg = alert?.level === 'warn' || alert?.level === 'warning' ? '#c2410c' : '#b91c1c';
   const slide = state.currentSlide;
+  const scale = slide?.fontSizeScale || 1;
+  const align = slide?.textAlign || 'center';
+  const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
 
   return (
     <div className="flex h-full w-full flex-col bg-black text-white">
@@ -36,8 +39,8 @@ export default function PrompterOut() {
       <section className="flex h-[55%] items-center justify-center px-8">
         <FitText
           text={state.layers.text ? slide?.text || '' : ''}
-          maxPx={96}
-          className="max-h-full w-full text-center font-bold text-white"
+          maxPx={Math.round(96 * scale)}
+          className={`max-h-full w-full font-bold text-white ${alignClass}`}
         />
       </section>
 

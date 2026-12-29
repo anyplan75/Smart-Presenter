@@ -57,6 +57,9 @@ export default function MainOut() {
   const slide = state.currentSlide;
   const isVideo = Boolean(slide?.mediaFile?.toLowerCase().endsWith('.mp4'));
   const style = slide?.style || 'center';
+  const align = slide?.textAlign || 'center';
+  const scale = slide?.fontSizeScale || 1;
+  const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black text-white">
@@ -88,8 +91,8 @@ export default function MainOut() {
         >
           <FitText
             text={shown}
-            maxPx={style === 'broadcast2' ? 56 : 84}
-            className="max-h-full w-full text-center font-semibold drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
+            maxPx={Math.round((style === 'broadcast2' ? 56 : 84) * scale)}
+            className={`max-h-full w-full font-semibold drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] ${alignClass}`}
           />
         </div>
       )}

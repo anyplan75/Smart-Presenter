@@ -16,16 +16,13 @@ import type { AiClientSettings, AiSuggestion } from '../ai/types';
 import { startWhisperCapture } from '../ai/whisper';
 import AiModal from './AiModal';
 import BridgeModal from './BridgeModal';
+import BulletinModal from './BulletinModal';
+import LibraryModal from './LibraryModal';
 import SearchModal from './SearchModal';
+import StylePanel from './StylePanel';
 import { lyricsOf, newId, parseLyrics, PresenterSocket } from '../socket';
-import type { CueItem, MediaFile, PresenterState, SlideStyle } from '../types';
-import { emptyState } from '../types';
-
-const STYLES: { id: SlideStyle; label: string }[] = [
-  { id: 'center', label: '현장 중앙형' },
-  { id: 'broadcast2', label: '방송 하단 2줄형' },
-  { id: 'scripture', label: '말씀 여백형' },
-];
+import type { CueItem, GlobalStyle, MediaFile, PresenterState } from '../types';
+import { defaultGlobalStyle, emptyState } from '../types';
 
 function sectionColor(section: string): string {
   if (section.includes('후렴')) return '#f59e0b';
@@ -67,6 +64,14 @@ export default function OperatorApp() {
   const [suggestion, setSuggestion] = useState<AiSuggestion | null>(null);
   const [scoreOn, setScoreOn] = useState(false);
   const [scoreNote, setScoreNote] = useState('스코어 연동 꺼짐');
+  const [bulletinOpen, setBulletinOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [styleTab, setStyleTab] = useState<'global' | 'item'>('global');
+  const [libQ, setLibQ] = useState('');
+  const [libHits, setLibHits] = useState<{ hymns: { title: string; text: string }[]; songs: { title: string; text: string }[] }>({
+    hymns: [],
+    songs: [],
+  });
   const listenStop = useRef<(() => void) | null>(null);
   const dragId = useRef<string | null>(null);
   const digitBuf = useRef('');
@@ -156,8 +161,14 @@ export default function OperatorApp() {
   const send = (type: string, payload: unknown = {}) => socketRef.current?.send(type, payload);
 
   const saveSheet = (items = state.items) => {
-    send('CMD_SAVE', { name: state.cueName, items });
+    send('CMD_SAVE', { name: state.cueName, items, globalStyle: state.globalStyle || defaultGlobalStyle() });
     window.setTimeout(refreshLists, 300);
+  };
+
+  const applyGlobal = (patch: Partial<GlobalStyle>) => {
+    const globalStyle = { ...(state.globalStyle || defaultGlobalStyle()), ...patch };
+    setState((prev) => ({ ...prev, globalStyle, transition: globalStyle.transition }));
+    send('CMD_STYLE', { globalStyle });
   };
 
   const updateSelected = (patch: Partial<CueItem>, lyrics?: string) => {
@@ -358,6 +369,9 @@ export default function OperatorApp() {
             </button>
           ))}
         </div>
+        <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setLibraryOpen(true)}>
+          설정
+        </button>
         <span className={`text-sm ${connected ? 'text-teal-300' : 'text-red-400'}`}>
           {connected ? '연결됨' : '서버 연결 끊김'}
         </span>
@@ -365,7 +379,13 @@ export default function OperatorApp() {
       </header>
 
       {mode === 'prep' ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[280px_1fr_300px]">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="border-b border-neutral-800 px-4 py-2">
+            <button className="rounded bg-teal-400 px-3 py-2 text-sm font-semibold text-black" onClick={() => setBulletinOpen(true)}>
+              + 주보로 자동 생성
+            </button>
+          </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[25%_50%_25%]">
           <aside className="flex min-h-0 flex-col border-r border-neutral-800 p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="font-semibold text-teal-300">순서표</h2>
@@ -402,8 +422,12 @@ export default function OperatorApp() {
                     const file = event.target.files?.[0];
                     if (!file) return;
                     void file.text().then((text) => {
-                      const data = JSON.parse(text) as { name?: string; items: CueItem[] };
-                      send('CMD_SAVE', { name: data.name || file.name.replace(/\.json$/i, ''), items: data.items });
+                      const data = JSON.parse(text) as { name?: string; items: CueItem[]; globalStyle?: GlobalStyle };
+                      send('CMD_SAVE', {
+                        name: data.name || file.name.replace(/\.json$/i, ''),
+                        items: data.items,
+                        globalStyle: data.globalStyle,
+                      });
                     });
                     event.target.value = '';
                   }}
@@ -442,8 +466,23 @@ export default function OperatorApp() {
                   className={`mb-1 cursor-grab rounded px-2 py-2 ${selected?.id === item.id ? 'bg-neutral-800' : 'bg-neutral-950'}`}
                   onClick={() => setSelectedId(item.id)}
                 >
-                  <div className="text-xs text-neutral-500">{item.kind === 'song' ? '곡' : item.kind === 'bible' ? '성경' : '미디어'}</div>
-                  <div>{item.title}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs text-neutral-500">{item.kind === 'song' ? '곡' : item.kind === 'bible' ? '성경' : '미디어'}</div>
+                    <button
+                      className="text-xs text-neutral-500"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        const items = state.items.filter((row) => row.id !== item.id);
+                        send('CMD_LIVE', { action: 'items', items });
+                      }}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span>{item.title}</span>
+                    {item.unlinked && <span className="rounded bg-amber-500 px-1 text-xs text-black">미연결</span>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -491,6 +530,41 @@ export default function OperatorApp() {
             </div>
             <div className="mt-3">
               <div className="mb-1 flex items-center gap-2 text-sm text-teal-300">
+                <Search size={14} /> 찬송·찬양 빠른 검색
+              </div>
+              <input
+                className="mb-2 w-full rounded border border-neutral-700 bg-black px-3 py-2"
+                value={libQ}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setLibQ(value);
+                  if (!value.trim()) {
+                    setLibHits({ hymns: [], songs: [] });
+                    return;
+                  }
+                  void fetch(`/api/library/search?q=${encodeURIComponent(value.trim())}`)
+                    .then((res) => res.json())
+                    .then((data: { hymns?: { title: string; text: string }[]; songs?: { title: string; text: string }[] }) =>
+                      setLibHits({ hymns: data.hymns || [], songs: data.songs || [] }),
+                    );
+                }}
+                placeholder="예: 305장 또는 샘플 찬양"
+              />
+              <div className="mb-2 max-h-20 overflow-auto text-sm">
+                {[...libHits.hymns, ...libHits.songs].map((hit) => (
+                  <button
+                    key={hit.title}
+                    className="block w-full truncate py-1 text-left text-neutral-300"
+                    onClick={() => {
+                      setDraft(hit.text);
+                      updateSelected({ title: hit.title, kind: 'song', unlinked: false }, hit.text);
+                    }}
+                  >
+                    {hit.title}
+                  </button>
+                ))}
+              </div>
+              <div className="mb-1 flex items-center gap-2 text-sm text-teal-300">
                 <Search size={14} /> 성경 빠른 검색
               </div>
               <input
@@ -532,16 +606,15 @@ export default function OperatorApp() {
           </main>
 
           <aside className="min-h-0 overflow-auto border-l border-neutral-800 p-3">
-            <h2 className="mb-2 font-semibold text-teal-300">서식</h2>
-            {STYLES.map((style) => (
-              <button
-                key={style.id}
-                className={`mb-2 block w-full rounded px-3 py-3 text-left ${selected?.style === style.id ? 'bg-teal-400 text-black' : 'bg-neutral-900'}`}
-                onClick={() => updateSelected({ style: style.id })}
-              >
-                {style.label}
-              </button>
-            ))}
+            <StylePanel
+              tab={styleTab}
+              onTab={setStyleTab}
+              globalStyle={state.globalStyle || defaultGlobalStyle()}
+              selected={selected}
+              media={media}
+              onGlobal={applyGlobal}
+              onItem={(patch) => updateSelected(patch)}
+            />
             <h2 className="mb-2 mt-4 flex items-center gap-1 font-semibold text-teal-300">
               <ImagePlus size={16} /> 배경 미디어
             </h2>
@@ -568,6 +641,7 @@ export default function OperatorApp() {
               </button>
             )}
           </aside>
+        </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -811,6 +885,17 @@ export default function OperatorApp() {
           }}
         />
       )}
+
+      {bulletinOpen && (
+        <BulletinModal
+          onClose={() => setBulletinOpen(false)}
+          onApplied={() => {
+            refreshLists();
+          }}
+        />
+      )}
+
+      {libraryOpen && <LibraryModal onClose={() => setLibraryOpen(false)} />}
 
       {bridgeOpen && (
         <BridgeModal

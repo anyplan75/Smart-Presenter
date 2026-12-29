@@ -1,5 +1,15 @@
 export type SlideStyle = 'center' | 'broadcast2' | 'scripture';
 export type CueKind = 'song' | 'bible' | 'media';
+export type StyleTemplate = 'main_center' | 'broadcast_lower' | 'bible_margin';
+export type StyleAlign = 'left' | 'center' | 'right';
+
+export interface GlobalStyle {
+  template: StyleTemplate;
+  fontSizeScale: number;
+  textAlign: StyleAlign;
+  backgroundMediaUrl: string | null;
+  transition: 'cut' | 'fade';
+}
 
 export interface Slide {
   id: string;
@@ -15,6 +25,9 @@ export interface CueItem {
   style: SlideStyle;
   mediaFile: string | null;
   slides: Slide[];
+  unlinked?: boolean;
+  useOverride?: boolean;
+  overrideStyle?: Partial<GlobalStyle>;
 }
 
 export interface PublicSlide {
@@ -27,6 +40,9 @@ export interface PublicSlide {
   slideIndex: number;
   section: string;
   text: string;
+  fontSizeScale?: number;
+  textAlign?: StyleAlign;
+  look?: GlobalStyle;
 }
 
 export interface PresenterState {
@@ -50,6 +66,7 @@ export interface PresenterState {
   items: CueItem[];
   outputs: { id: string; role: string; stale: boolean }[];
   staleOutputCount: number;
+  globalStyle: GlobalStyle;
 }
 
 export interface Envelope<T = unknown> {
@@ -74,6 +91,14 @@ export interface BibleHit {
   ref: string;
 }
 
+export const defaultGlobalStyle = (): GlobalStyle => ({
+  template: 'main_center',
+  fontSizeScale: 1,
+  textAlign: 'center',
+  backgroundMediaUrl: null,
+  transition: 'cut',
+});
+
 export const emptyState = (): PresenterState => ({
   externalSyncLocked: false,
   layers: { background: true, text: true, alert: false },
@@ -89,4 +114,5 @@ export const emptyState = (): PresenterState => ({
   items: [],
   outputs: [],
   staleOutputCount: 0,
+  globalStyle: defaultGlobalStyle(),
 });
