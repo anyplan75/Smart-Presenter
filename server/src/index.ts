@@ -7,7 +7,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import multer from 'multer';
 import { ensureSampleBible, listBibleFiles, searchBible } from './bibles.js';
 import { ensureStarterCuesheet, listCuesheets, loadCuesheet, safeCueName } from './cues.js';
-import { draftFromBulletin, draftsToItems, extractText, HangulLockedError } from './importer/index.js';
+import { cleanExtractedText, draftFromBulletin, draftsToItems, extractText, HangulLockedError } from './importer/index.js';
 import { ensureSampleHwpx } from './importer/sample-hwpx.js';
 import { checkLicense } from './license.js';
 import { libraryStatus, scanLibrary, searchLibrary, updateLibraryConfig } from './library/index.js';
@@ -234,8 +234,9 @@ app.post('/api/import/preview', upload.single('file'), async (req, res) => {
       mime: req.file?.mimetype || String(req.body?.mime || ''),
       buffer: req.file?.buffer,
     });
-    const drafted = draftFromBulletin(extracted.text);
-    res.json({ text: extracted.text, kind: extracted.kind, ...drafted });
+    const text = cleanExtractedText(extracted.text);
+    const drafted = draftFromBulletin(text);
+    res.json({ text, kind: extracted.kind, ...drafted });
   } catch (error) {
     if (error instanceof HangulLockedError) {
       res.status(400).json({ error: error.message });

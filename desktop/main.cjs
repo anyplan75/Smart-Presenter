@@ -1,5 +1,5 @@
 // 맥 본체: 서버를 켜고 운영자 화면과 출력 3종을 엽니다.
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -76,7 +76,32 @@ function openWindow(title, url, opts = {}) {
   return win;
 }
 
-function buildMenu() {
+function readLanAddress() {
+  return new Promise((resolve) => {
+    const req = http.get(`${BASE}/api/info`, (res) => {
+      let body = '';
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const info = JSON.parse(body);
+          const host = info.host || '127.0.0.1';
+          const port = info.port || PORT;
+          resolve(`http://${host}:${port}`);
+        } catch {
+          resolve(BASE);
+        }
+      });
+    });
+    req.on('error', () => resolve(BASE));
+  });
+}
+
+async function buildMenu() {
+  // 실제 아이폰은 127.0.0.1 로 맥에 붙지 못하므로, 메뉴에 랜 주소를 보여 줍니다.
+  const lan = await readLanAddress();
+  const control = `${lan}/control`;
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -92,6 +117,16 @@ function buildMenu() {
           { label: '프롬프터', click: () => openWindow('프롬프터', `${BASE}/out/prompter`, { width: 960, height: 540 }) },
         ],
       },
+      {
+        label: '연결',
+        submenu: [
+          { label: `맥 주소 ${lan}`, enabled: false },
+          {
+            label: `조종 주소 복사 ${control}`,
+            click: () => clipboard.writeText(control),
+          },
+        ],
+      },
     ]),
   );
 }
@@ -103,7 +138,7 @@ app.whenReady().then(async () => {
     startServer();
     await waitForHealth();
   }
-  buildMenu();
+  await buildMenu();
   openWindow('Smart Presenter 운영자', `${BASE}/`);
   openWindow('현장', `${BASE}/out/main`, { width: 960, height: 540 });
   openWindow('방송', `${BASE}/out/broadcast`, { width: 960, height: 540 });

@@ -66,6 +66,7 @@ export default function OperatorApp() {
   const [scoreNote, setScoreNote] = useState('스코어 연동 꺼짐');
   const [bulletinOpen, setBulletinOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [lanOrigin, setLanOrigin] = useState('');
   const [styleTab, setStyleTab] = useState<'global' | 'item'>('global');
   const [libQ, setLibQ] = useState('');
   const [libHits, setLibHits] = useState<{ hymns: { title: string; text: string }[]; songs: { title: string; text: string }[] }>({
@@ -204,11 +205,23 @@ export default function OperatorApp() {
   };
 
   const copyUrl = async (path: string, label: string) => {
-    const url = `${location.origin}${path}`;
+    // 맥 앱은 127.0.0.1 로 열리므로, 다른 기기가 붙을 주소는 서버가 알려 준 랜 주소를 씁니다.
+    const origin = lanOrigin || location.origin;
+    const url = `${origin}${path}`;
     await navigator.clipboard.writeText(url);
     setCopied(label);
     window.setTimeout(() => setCopied(''), 1500);
   };
+
+  useEffect(() => {
+    void fetch('/api/info')
+      .then((res) => res.json())
+      .then((info: { host?: string; port?: number }) => {
+        if (!info.host || !info.port) return;
+        setLanOrigin(`http://${info.host}:${info.port}`);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (mode !== 'live') return;
@@ -377,6 +390,15 @@ export default function OperatorApp() {
         </span>
         {copied && <span className="text-sm text-amber-300">{copied} 주소 복사됨</span>}
       </header>
+      {lanOrigin && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 px-4 py-2 text-sm text-neutral-300">
+          <span>같은 와이파이 맥 주소 {lanOrigin.replace(/^http:\/\//, '')}</span>
+          <button className="rounded border border-neutral-700 px-2 py-1" onClick={() => void copyUrl('/control', '조종')}>
+            조종 주소 복사
+          </button>
+          <span className="text-neutral-500">{lanOrigin}/control</span>
+        </div>
+      )}
 
       {mode === 'prep' ? (
         <div className="flex min-h-0 flex-1 flex-col">

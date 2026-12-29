@@ -73,9 +73,14 @@ export async function extractText(input: {
   }
   const buf = input.buffer || Buffer.from(input.text || '', 'utf8');
   const kind = kindOf(input.filename || 'paste.txt', input.mime || '');
-  if (kind === 'pdf') return { text: await extractPdf(buf), kind };
-  if (kind === 'docx') return { text: await extractDocx(buf), kind };
-  if (kind === 'image') return { text: await extractImage(buf), kind };
-  if (kind === 'hwp' || kind === 'hwpx') return { text: await extractHangul(buf, input.filename || ''), kind };
-  return { text: decodeText(buf), kind: kind === 'txt' ? 'txt' : 'text' };
+  if (kind === 'pdf') return { text: cleanExtractedText(await extractPdf(buf)), kind };
+  if (kind === 'docx') return { text: cleanExtractedText(await extractDocx(buf)), kind };
+  if (kind === 'image') return { text: cleanExtractedText(await extractImage(buf)), kind };
+  if (kind === 'hwp' || kind === 'hwpx') return { text: cleanExtractedText(await extractHangul(buf, input.filename || '')), kind };
+  return { text: cleanExtractedText(decodeText(buf)), kind: kind === 'txt' ? 'txt' : 'text' };
+}
+
+// PDF 추출기가 띄어쓰기 자리에 넣는 제어 문자를 빈칸으로 바꿔, 성경 구절 검색이 끊기지 않게 합니다.
+export function cleanExtractedText(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/[ \t]{2,}/g, ' ');
 }

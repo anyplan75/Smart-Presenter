@@ -187,9 +187,16 @@ export function searchLibrary(query: string): {
       row.text.toLowerCase().includes(needle) ||
       String(row.number || '').includes(q),
   );
-  const songs = current.songs.filter(
-    (row) => row.title.toLowerCase().includes(needle) || row.text.toLowerCase().includes(needle),
-  );
+  const folded = foldName(q);
+  const songs = current.songs.filter((row) => {
+    const name = foldName(row.title);
+    // 공백·기호를 뺀 파일명으로도 찾습니다. 예: 샘플찬양 → 샘플 찬양
+    return (
+      row.title.toLowerCase().includes(needle) ||
+      row.text.toLowerCase().includes(needle) ||
+      (folded.length > 0 && (name.includes(folded) || folded.includes(name)))
+    );
+  });
   return { hymns: hymns.slice(0, 20), songs: songs.slice(0, 20), bibles: searchBible(q) };
 }
 
