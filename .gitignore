@@ -8,6 +8,7 @@ secrets/
 *.pem
 *.p8
 *.p12
+*.provisionprofile
 
 # 설치·실행 파일과 빌드 결과는 올리지 않습니다.
 EXE/

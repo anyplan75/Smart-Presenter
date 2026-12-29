@@ -49,15 +49,19 @@ function startServer() {
   const data = dataDir();
   fs.mkdirSync(data, { recursive: true });
   const entry = serverEntry();
-  // 맥 앱 안에서도 기존 Node 서버를 그대로 켭니다. 바깥 인터넷은 필요 없습니다.
-  serverProc = spawn(process.env.SMART_PRESENTER_NODE || 'node', [entry], {
-    cwd: ROOT,
+  // 개발 중에는 이 컴퓨터의 node를 쓰고, 묶인 맥 앱에서는 Electron 안의 Node로 서버를 켭니다.
+  const bundled = app.isPackaged && !process.env.SMART_PRESENTER_NODE;
+  const nodeBin = process.env.SMART_PRESENTER_NODE || (bundled ? process.execPath : 'node');
+  serverProc = spawn(nodeBin, [entry], {
+    cwd: app.isPackaged ? process.resourcesPath : ROOT,
     env: {
       ...process.env,
+      ...(bundled ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
       PORT: String(PORT),
-      SMART_PRESENTER_ROOT: ROOT,
+      SMART_PRESENTER_ROOT: app.isPackaged ? process.resourcesPath : ROOT,
       SMART_PRESENTER_DATA: data,
       SMART_PRESENTER_CLIENT: clientDist(),
+      NODE_PATH: app.isPackaged ? path.join(process.resourcesPath, 'node_modules') : process.env.NODE_PATH,
     },
     stdio: 'inherit',
   });
