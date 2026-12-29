@@ -18,7 +18,9 @@ export type MessageType =
   | 'CMD_TRANSITION'
   | 'MEDIA_STATUS'
   | 'AI_SUGGESTION'
-  | 'CMD_STYLE';
+  | 'CMD_STYLE'
+  | 'MEDIA_PIPELINE'
+  | 'MEDIA_READY';
 
 export interface Envelope<T = unknown> {
   type: MessageType | string;

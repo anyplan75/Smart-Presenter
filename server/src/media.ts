@@ -8,6 +8,7 @@ export interface MediaFile {
   name: string;
   kind: 'video' | 'image';
   url: string;
+  thumbUrl: string | null;
 }
 
 export function ensureMediaDir(): void {
@@ -32,10 +33,12 @@ export function listMedia(): MediaFile[] {
     .filter((name) => fs.statSync(path.join(MEDIA_DIR, name)).isFile())
     .map((name) => {
       const ext = path.extname(name).toLowerCase();
+      const video = ext === '.mp4';
       return {
         name,
-        kind: ext === '.mp4' ? 'video' : 'image',
+        kind: video ? 'video' : 'image',
         url: `/media/${encodeURIComponent(name)}`,
+        thumbUrl: video ? `/media/thumbs/${encodeURIComponent(`${name}.jpg`)}` : `/media/${encodeURIComponent(name)}`,
       };
     });
 }

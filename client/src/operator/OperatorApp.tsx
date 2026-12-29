@@ -21,7 +21,7 @@ import LibraryModal from './LibraryModal';
 import SearchModal from './SearchModal';
 import StylePanel from './StylePanel';
 import { lyricsOf, newId, parseLyrics, PresenterSocket } from '../socket';
-import type { CueItem, GlobalStyle, MediaFile, PresenterState } from '../types';
+import type { CueItem, GlobalStyle, MediaFile, MediaPipeline, PresenterState } from '../types';
 import { defaultGlobalStyle, emptyState } from '../types';
 
 function sectionColor(section: string): string {
@@ -48,6 +48,9 @@ export default function OperatorApp() {
   const [bibleQ, setBibleQ] = useState('');
   const [bibleHits, setBibleHits] = useState<{ ref: string; text: string }[]>([]);
   const [media, setMedia] = useState<MediaFile[]>([]);
+  const [pipeline, setPipeline] = useState<MediaPipeline | null>(null);
+  const [dropActive, setDropActive] = useState(false);
+  const mediaInput = useRef<HTMLInputElement>(null);
   const [sheets, setSheets] = useState<string[]>([]);
   const [preview, setPreview] = useState<'main' | 'broadcast' | 'chroma'>('main');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -80,6 +83,14 @@ export default function OperatorApp() {
 
   const selected = state.items.find((item) => item.id === selectedId) || state.items[0] || null;
 
+  const uploadBackgrounds = (list: FileList | File[] | null) => {
+    const files = list ? [...list] : [];
+    if (files.length === 0) return;
+    const body = new FormData();
+    for (const file of files) body.append('files', file);
+    void fetch('/api/media', { method: 'POST', body }).catch(() => undefined);
+  };
+
   useEffect(() => {
     const socket = new PresenterSocket('operator');
     socketRef.current = socket;
@@ -89,6 +100,8 @@ export default function OperatorApp() {
     });
     const stopEvent = socket.onEvent((type, payload) => {
       if (type === 'AI_SUGGESTION') setSuggestion((payload as AiSuggestion | null) || null);
+      if (type === 'MEDIA_PIPELINE') setPipeline(payload as MediaPipeline);
+      if (type === 'MEDIA_READY') refreshLists();
     });
     socket.connect();
     const scoreTimer = window.setInterval(() => {
@@ -130,7 +143,10 @@ export default function OperatorApp() {
   const refreshLists = () => {
     void fetch('/api/media')
       .then((res) => res.json())
-      .then((data: { files: MediaFile[] }) => setMedia(data.files || []));
+      .then((data: { files: MediaFile[]; pipeline?: MediaPipeline }) => {
+        setMedia(data.files || []);
+        if (data.pipeline) setPipeline(data.pipeline);
+      });
     void fetch('/api/cuesheets')
       .then((res) => res.json())
       .then((data: { names: string[] }) => setSheets(data.names || []));
@@ -627,7 +643,19 @@ export default function OperatorApp() {
             </div>
           </main>
 
-          <aside className="min-h-0 overflow-auto border-l border-neutral-800 p-3">
+          <aside
+            className={`min-h-0 overflow-auto border-l p-3 ${dropActive ? 'border-teal-300 bg-teal-950/30' : 'border-neutral-800'}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDropActive(true);
+            }}
+            onDragLeave={() => setDropActive(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDropActive(false);
+              uploadBackgrounds(event.dataTransfer.files);
+            }}
+          >
             <StylePanel
               tab={styleTab}
               onTab={setStyleTab}
@@ -640,6 +668,24 @@ export default function OperatorApp() {
             <h2 className="mb-2 mt-4 flex items-center gap-1 font-semibold text-teal-300">
               <ImagePlus size={16} /> 배경 미디어
             </h2>
+            <button
+              className="mb-2 w-full rounded bg-teal-400 px-2 py-2 text-sm font-semibold text-black"
+              onClick={() => mediaInput.current?.click()}
+            >
+              + 배경 영상 추가
+            </button>
+            <input
+              ref={mediaInput}
+              className="hidden"
+              type="file"
+              accept=".mp4,.mov,.mkv,.avi,.wmv,video/mp4,video/quicktime"
+              multiple
+              onChange={(event) => {
+                uploadBackgrounds(event.target.files);
+                event.target.value = '';
+              }}
+            />
+            <p className="mb-2 text-xs text-neutral-500">영상을 이 칸에 끌어다 놓으면 보관함에 등록됩니다.</p>
             {media.length === 0 && <p className="text-sm text-neutral-500">data/media 폴더에 영상이나 사진을 넣으세요.</p>}
             <div className="grid grid-cols-2 gap-2">
               {media.map((file) => (
@@ -648,11 +694,11 @@ export default function OperatorApp() {
                   className={`overflow-hidden rounded border ${selected?.mediaFile === file.name ? 'border-amber-400' : 'border-neutral-800'}`}
                   onClick={() => updateSelected({ mediaFile: file.name })}
                 >
-                  {file.kind === 'image' ? (
-                    <img src={file.url} alt={file.name} className="h-20 w-full object-cover" />
-                  ) : (
-                    <div className="flex h-20 items-center justify-center bg-neutral-900 text-xs">영상</div>
-                  )}
+                  <img
+                    src={file.thumbUrl || file.url}
+                    alt={file.name}
+                    className="h-20 w-full object-cover"
+                  />
                   <div className="truncate px-1 py-1 text-xs">{file.name}</div>
                 </button>
               ))}
@@ -662,6 +708,19 @@ export default function OperatorApp() {
                 배경 빼기
               </button>
             )}
+            {pipeline?.active && (
+              <div className="fixed bottom-4 right-4 z-40 w-72 rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs shadow-lg">
+                배경 최적화 중 ({Math.min(pipeline.total, pipeline.done + 1)}/{pipeline.total}) — {pipeline.percent}%
+                <div className="mt-1 h-1.5 overflow-hidden rounded bg-neutral-800">
+                  <div className="h-full bg-teal-400" style={{ width: `${pipeline.percent}%` }} />
+                </div>
+              </div>
+            )}
+            {(pipeline?.failures || []).map((item) => (
+              <p key={`${item.name}-${item.error}`} className="mt-1 text-xs text-amber-300">
+                {item.name}: {item.error}
+              </p>
+            ))}
           </aside>
         </div>
         </div>

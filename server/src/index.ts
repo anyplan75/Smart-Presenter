@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type Request } from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -13,6 +13,15 @@ import { checkLicense } from './license.js';
 import { libraryStatus, scanLibrary, searchLibrary, updateLibraryConfig } from './library/index.js';
 import { ensureLibrarySamples } from './library/samples.js';
 import { listMedia, safeMediaName } from './media.js';
+import {
+  enqueueMissingThumbs,
+  enqueueUpload,
+  incomingDir,
+  isVideoUpload,
+  onPipeline,
+  pipelineStatus,
+  thumbPathFor,
+} from './media/transcoder.js';
 import { CLIENT_DIST, MEDIA_DIR } from './paths.js';
 import { Presenter } from './presenter.js';
 import { wrap, type CueItem, type Envelope, type GlobalStyle } from './protocol.js';
@@ -34,6 +43,17 @@ scanLibrary();
 void ensureSampleHwpx().catch(() => undefined);
 const presenter = new Presenter(ensureStarterCuesheet());
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const mediaUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) =>
+      cb(null, incomingDir()),
+    filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 * 1024, files: 40 },
+});
 
 function localIPv4(): string[] {
   const found: string[] = [];
@@ -268,7 +288,30 @@ app.post('/api/import/items', (req, res) => {
 });
 
 app.get('/api/media', (_req, res) => {
-  res.json({ files: listMedia() });
+  res.json({ files: listMedia(), pipeline: pipelineStatus() });
+});
+
+app.post('/api/media', mediaUpload.array('files', 40), (req, res) => {
+  const files = Array.isArray(req.files) ? req.files : [];
+  if (files.length === 0) {
+    res.status(400).json({ error: '올릴 배경 영상이 없습니다.' });
+    return;
+  }
+  const accepted: string[] = [];
+  for (const file of files) {
+    const original = path.basename(file.originalname || file.filename);
+    if (!isVideoUpload(original)) {
+      fs.rmSync(file.path, { force: true });
+      continue;
+    }
+    enqueueUpload(file.path, original);
+    accepted.push(original);
+  }
+  if (accepted.length === 0) {
+    res.status(400).json({ error: 'mp4, mov, mkv, avi, wmv 영상만 올릴 수 있습니다.' });
+    return;
+  }
+  res.json({ accepted, pipeline: pipelineStatus() });
 });
 
 app.get('/api/bibles', (_req, res) => {
@@ -291,6 +334,25 @@ app.get('/api/cuesheets/:name', (req, res) => {
     return;
   }
   res.json(sheet);
+});
+
+app.get('/media/thumbs/:name', (req, res) => {
+  const name = path.basename(decodeURIComponent(req.params.name));
+  if (!name.endsWith('.jpg') || name !== decodeURIComponent(req.params.name)) {
+    res.status(400).end();
+    return;
+  }
+  const mediaName = name.slice(0, -4);
+  if (!safeMediaName(mediaName)) {
+    res.status(400).end();
+    return;
+  }
+  const file = thumbPathFor(mediaName);
+  if (!fs.existsSync(file)) {
+    res.status(404).end();
+    return;
+  }
+  res.sendFile(file);
 });
 
 app.get('/media/:name', (req, res) => {
@@ -347,6 +409,7 @@ wss.on('connection', (socket) => {
   const client: Client = { id, role: 'unknown', socket, lastBeat: Date.now() };
   clients.set(id, client);
   send(socket, 'STATE_SYNC', presenter.snapshot());
+  send(socket, 'MEDIA_PIPELINE', pipelineStatus());
 
   socket.on('message', (raw) => {
     let msg: Envelope;
@@ -562,6 +625,12 @@ setInterval(() => {
 setInterval(() => {
   broadcast('HEARTBEAT', { ok: true });
 }, HEARTBEAT_MS);
+
+onPipeline((event, payload) => {
+  if (event === 'ready') broadcast('MEDIA_READY', payload);
+  else broadcast('MEDIA_PIPELINE', payload);
+});
+enqueueMissingThumbs();
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`서버가 ${PORT} 포트에서 기다립니다.`);

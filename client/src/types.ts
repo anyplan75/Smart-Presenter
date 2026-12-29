@@ -80,6 +80,16 @@ export interface MediaFile {
   name: string;
   kind: 'video' | 'image';
   url: string;
+  thumbUrl?: string | null;
+}
+
+export interface MediaPipeline {
+  active: boolean;
+  done: number;
+  total: number;
+  percent: number;
+  currentName: string;
+  failures: { name: string; error: string }[];
 }
 
 export interface BibleHit {

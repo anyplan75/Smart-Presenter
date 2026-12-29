@@ -73,11 +73,7 @@ export default function StylePanel({
             className={`overflow-hidden rounded border ${style.backgroundMediaUrl === file.name ? 'border-amber-400' : 'border-neutral-800'}`}
             onClick={() => change({ backgroundMediaUrl: file.name })}
           >
-            {file.kind === 'image' ? (
-              <img src={file.url} alt={file.name} className="h-16 w-full object-cover" />
-            ) : (
-              <div className="flex h-16 items-center justify-center bg-neutral-900 text-xs">영상</div>
-            )}
+            <img src={file.thumbUrl || file.url} alt={file.name} className="h-16 w-full object-cover" />
             <div className="truncate px-1 py-1 text-xs">{file.name}</div>
           </button>
         ))}

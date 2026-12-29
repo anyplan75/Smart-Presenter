@@ -14,7 +14,8 @@
     "start": "node server/dist/index.js",
     "mac": "npm run build && electron .",
     "mac:mas": "zsh scripts/mac-testflight-upload.sh",
-    "build:ios": "npm run build -w client && cap sync ios"
+    "build:ios": "npm run build -w client && cap sync ios",
+    "ios:testflight": "zsh scripts/ios-testflight-upload.sh"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",

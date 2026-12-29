@@ -12,6 +12,8 @@
     "@julusian/midi": "^3.9.0",
     "@ssabrojs/hwpxjs": "^0.4.0",
     "express": "^4.21.2",
+    "ffmpeg-static": "^5.3.0",
+    "ffprobe-static": "^3.1.0",
     "mammoth": "^1.9.1",
     "multer": "^2.0.2",
     "osc": "^2.4.5",
