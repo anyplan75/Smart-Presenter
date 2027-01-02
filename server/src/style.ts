@@ -25,6 +25,14 @@ function colorOf(value: unknown, fallback: string): string {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(text) ? text : fallback;
 }
 
+const BUNDLED_FONTS = new Set(['Pretendard', 'Nanum Myeongjo', 'Jeju Gothic', 'Jeju Myeongjo', 'Jeju Hallasan']);
+
+// 목록에 없는 예전 글꼴 이름은 기본 고딕으로 바꿉니다.
+export function canonicalFontFamily(family?: string | null): string {
+  const value = String(family || '').trim();
+  return BUNDLED_FONTS.has(value) ? value : DEFAULT_GLOBAL_STYLE.fontFamily;
+}
+
 export function normalizeGlobalStyle(raw?: Partial<GlobalStyle> | null): GlobalStyle {
   const template =
     raw?.template === 'ceremony' || raw?.template === 'broadcast_lower' || raw?.template === 'bible_margin'
@@ -40,7 +48,7 @@ export function normalizeGlobalStyle(raw?: Partial<GlobalStyle> | null): GlobalS
     transition: raw?.transition === 'fade' ? 'fade' : 'cut',
     eventTitle: String(raw?.eventTitle || ''),
     showEventTitle: Boolean(raw?.showEventTitle),
-    fontFamily: String(raw?.fontFamily || DEFAULT_GLOBAL_STYLE.fontFamily),
+    fontFamily: canonicalFontFamily(raw?.fontFamily),
     titleSize: clamp(Number(raw?.titleSize), 5, 14, DEFAULT_GLOBAL_STYLE.titleSize),
     subtitleSize: clamp(Number(raw?.subtitleSize), 2.5, 7, DEFAULT_GLOBAL_STYLE.subtitleSize),
     fontWeight: raw?.fontWeight === 'normal' ? 'normal' : 'bold',

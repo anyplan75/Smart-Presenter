@@ -2,17 +2,25 @@ import type { GlobalStyle, PublicSlide } from '../types';
 import { defaultGlobalStyle } from '../types';
 
 export const FONT_CHOICES = [
-  { id: 'Pretendard', label: 'Pretendard', css: '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif' },
-  { id: 'Nanum Myeongjo', label: '나눔명조', css: '"Nanum Myeongjo", "NanumMyeongjo", "AppleMyungjo", serif' },
-  { id: 'Apple SD Gothic Neo', label: '시스템 기본 고딕', css: '"Apple SD Gothic Neo", "Malgun Gothic", sans-serif' },
+  { id: 'Pretendard', label: 'Pretendard', css: '"Pretendard"' },
+  { id: 'Nanum Myeongjo', label: '나눔명조', css: '"Nanum Myeongjo"' },
+  { id: 'Jeju Gothic', label: '제주 고딕', css: '"Jeju Gothic"' },
+  { id: 'Jeju Myeongjo', label: '제주 명조', css: '"Jeju Myeongjo"' },
+  { id: 'Jeju Hallasan', label: '제주 한라산', css: '"Jeju Hallasan"' },
 ] as const;
 
+export function canonicalFontFamily(family?: string | null): string {
+  const value = String(family || '').trim();
+  return FONT_CHOICES.some((item) => item.id === value) ? value : 'Pretendard';
+}
+
 export function lookOf(slide: PublicSlide | null | undefined, fallback?: GlobalStyle): GlobalStyle {
-  return { ...defaultGlobalStyle(), ...(fallback || {}), ...(slide?.look || {}) };
+  const look = { ...defaultGlobalStyle(), ...(fallback || {}), ...(slide?.look || {}) };
+  return { ...look, fontFamily: canonicalFontFamily(look.fontFamily) };
 }
 
 export function fontCss(family: string): string {
-  return FONT_CHOICES.find((item) => item.id === family)?.css || `"${family}", "Apple SD Gothic Neo", sans-serif`;
+  return FONT_CHOICES.find((item) => item.id === canonicalFontFamily(family))?.css || '"Pretendard"';
 }
 
 export function vhPx(vh: number): number {

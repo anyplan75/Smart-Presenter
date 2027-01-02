@@ -1,6 +1,6 @@
 import type { CueItem, GlobalStyle, MediaFile } from '../types';
 import { defaultGlobalStyle } from '../types';
-import { FONT_CHOICES } from '../out/look';
+import { FONT_CHOICES, canonicalFontFamily } from '../out/look';
 
 const TEMPLATES: { id: GlobalStyle['template']; label: string }[] = [
   { id: 'ceremony', label: '기념식·행사형' },
@@ -44,7 +44,7 @@ export default function StylePanel({
         글꼴
         <select
           className="mt-1 w-full rounded border border-neutral-700 bg-black px-2 py-2"
-          value={style.fontFamily}
+          value={canonicalFontFamily(style.fontFamily)}
           onChange={(event) => change({ fontFamily: event.target.value })}
         >
           {FONT_CHOICES.map((font) => (
