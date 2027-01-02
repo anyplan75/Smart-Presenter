@@ -1,12 +1,19 @@
 import type { GlobalStyle, PublicSlide } from '../types';
 import { defaultGlobalStyle } from '../types';
 
+export const FONT_GROUPS = ['고딕', '명조', '제주', '영문'] as const;
+
+// 영문 글꼴은 한글 글리프가 없어서, 앱에 넣은 한글 글꼴을 바로 뒤에 둡니다.
 export const FONT_CHOICES = [
-  { id: 'Pretendard', label: 'Pretendard', css: '"Pretendard"' },
-  { id: 'Nanum Myeongjo', label: '나눔명조', css: '"Nanum Myeongjo"' },
-  { id: 'Jeju Gothic', label: '제주 고딕', css: '"Jeju Gothic"' },
-  { id: 'Jeju Myeongjo', label: '제주 명조', css: '"Jeju Myeongjo"' },
-  { id: 'Jeju Hallasan', label: '제주 한라산', css: '"Jeju Hallasan"' },
+  { id: 'Pretendard', label: 'Pretendard', css: '"Pretendard"', group: '고딕' },
+  { id: 'Noto Sans KR', label: 'Noto Sans KR', css: '"Noto Sans KR"', group: '고딕' },
+  { id: 'Nanum Myeongjo', label: '나눔명조', css: '"Nanum Myeongjo"', group: '명조' },
+  { id: 'Noto Serif KR', label: 'Noto Serif KR', css: '"Noto Serif KR"', group: '명조' },
+  { id: 'Jeju Gothic', label: '제주 고딕', css: '"Jeju Gothic"', group: '제주' },
+  { id: 'Jeju Myeongjo', label: '제주 명조', css: '"Jeju Myeongjo"', group: '제주' },
+  { id: 'Jeju Hallasan', label: '제주 한라산', css: '"Jeju Hallasan"', group: '제주' },
+  { id: 'Inter', label: 'Inter', css: '"Inter", "Pretendard"', group: '영문' },
+  { id: 'Source Serif 4', label: 'Source Serif 4', css: '"Source Serif 4", "Nanum Myeongjo"', group: '영문' },
 ] as const;
 
 export function canonicalFontFamily(family?: string | null): string {

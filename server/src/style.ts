@@ -25,7 +25,17 @@ function colorOf(value: unknown, fallback: string): string {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(text) ? text : fallback;
 }
 
-const BUNDLED_FONTS = new Set(['Pretendard', 'Nanum Myeongjo', 'Jeju Gothic', 'Jeju Myeongjo', 'Jeju Hallasan']);
+const BUNDLED_FONTS = new Set([
+  'Pretendard',
+  'Noto Sans KR',
+  'Nanum Myeongjo',
+  'Noto Serif KR',
+  'Jeju Gothic',
+  'Jeju Myeongjo',
+  'Jeju Hallasan',
+  'Inter',
+  'Source Serif 4',
+]);
 
 // 목록에 없는 예전 글꼴 이름은 기본 고딕으로 바꿉니다.
 export function canonicalFontFamily(family?: string | null): string {
