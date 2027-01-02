@@ -1,13 +1,15 @@
 import type {
   CueItem,
   CueSheet,
+  GlobalStyle,
   MediaPlayback,
   PresenterState,
   SlideStyle,
   TimerState,
 } from './protocol.js';
-import { defaultStyle, locate, newId, parseLyrics } from './slides.js';
+import { defaultStyle, ensureSlides, locate, newId, parseLyrics } from './slides.js';
 import { loadCuesheet, saveCuesheet } from './cues.js';
+import { DEFAULT_GLOBAL_STYLE, normalizeGlobalStyle } from './style.js';
 
 type Listener = () => void;
 
@@ -31,11 +33,18 @@ export class Presenter {
   private listeners = new Set<Listener>();
 
   constructor(sheet: CueSheet) {
-    this.sheet = sheet;
-    const first = sheet.items[0];
+    this.sheet = {
+      ...sheet,
+      items: sheet.items.map((item) => ({ ...item, slides: ensureSlides(item) })),
+      globalStyle: normalizeGlobalStyle(sheet.globalStyle || DEFAULT_GLOBAL_STYLE),
+    };
+    this.transition = this.sheet.globalStyle?.transition || 'cut';
+    const first = this.sheet.items[0];
     if (first) {
       this.liveCueId = first.id;
       this.liveSlideIndex = 0;
+      // 처음부터 영상이 붙어 있으면 현장 화면이 바로 재생하게 합니다.
+      this.mediaPlayback.playing = Boolean(first.mediaFile && first.mediaFile.toLowerCase().endsWith('.mp4'));
     }
   }
 
@@ -50,7 +59,7 @@ export class Presenter {
 
   snapshot(): PresenterState {
     this.refreshTimer();
-    const { current, next } = locate(this.sheet.items, this.liveCueId, this.liveSlideIndex);
+    const { current, next } = locate(this.sheet.items, this.liveCueId, this.liveSlideIndex, this.sheet);
     const stale = this.outputs.filter((item) => item.stale);
     return {
       externalSyncLocked: this.externalSyncLocked,
@@ -67,6 +76,7 @@ export class Presenter {
       items: this.sheet.items,
       outputs: this.outputs.map((item) => ({ ...item })),
       staleOutputCount: stale.length,
+      globalStyle: normalizeGlobalStyle(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE),
     };
   }
 
@@ -77,10 +87,17 @@ export class Presenter {
   load(name: string): boolean {
     const sheet = loadCuesheet(name);
     if (!sheet) return false;
-    this.sheet = sheet;
-    const first = sheet.items[0];
+    this.sheet = {
+      ...sheet,
+      items: sheet.items.map((item) => ({ ...item, slides: ensureSlides(item) })),
+      globalStyle: normalizeGlobalStyle(sheet.globalStyle || DEFAULT_GLOBAL_STYLE),
+    };
+    this.transition = this.sheet.globalStyle?.transition || this.transition;
+    const first = this.sheet.items[0];
     this.liveCueId = first ? first.id : null;
     this.liveSlideIndex = 0;
+    this.mediaPlayback.currentTime = 0;
+    this.mediaPlayback.playing = Boolean(first?.mediaFile && first.mediaFile.toLowerCase().endsWith('.mp4'));
     this.emit();
     return true;
   }
@@ -98,7 +115,7 @@ export class Presenter {
 
   replaceItems(items: CueItem[]): void {
     const before = this.sheet.items.find((item) => item.id === this.liveCueId)?.mediaFile ?? null;
-    this.sheet.items = items;
+    this.sheet.items = items.map((item) => ({ ...item, slides: ensureSlides(item) }));
     if (this.liveCueId && !items.some((item) => item.id === this.liveCueId)) {
       this.liveCueId = items[0]?.id ?? null;
       this.liveSlideIndex = 0;
@@ -115,7 +132,7 @@ export class Presenter {
 
   addItem(kind: CueItem['kind'], title: string, text: string, mediaFile: string | null, style?: SlideStyle): CueItem {
     const slides =
-      kind === 'media'
+      kind === 'media' || kind === 'title'
         ? [{ id: newId('slide'), section: '', text: text || title }]
         : parseLyrics(text || title);
     const item: CueItem = {
@@ -137,6 +154,8 @@ export class Presenter {
     if (patch.title !== undefined) item.title = patch.title;
     if (patch.style !== undefined) item.style = patch.style;
     if (patch.mediaFile !== undefined) item.mediaFile = patch.mediaFile;
+    if (patch.useOverride !== undefined) item.useOverride = patch.useOverride;
+    if (patch.overrideStyle !== undefined) item.overrideStyle = patch.overrideStyle;
     if (patch.lyrics !== undefined) {
       const slides = parseLyrics(patch.lyrics);
       item.slides = slides.length > 0 ? slides : [{ id: newId('slide'), section: '', text: patch.lyrics }];
@@ -147,7 +166,9 @@ export class Presenter {
 
   goto(cueId: string, slideIndex: number): { ok: boolean; reason?: string } {
     const item = this.sheet.items.find((row) => row.id === cueId);
-    if (!item || slideIndex < 0 || slideIndex >= item.slides.length) {
+    if (!item) return { ok: false, reason: 'missing' };
+    item.slides = ensureSlides(item);
+    if (slideIndex < 0 || slideIndex >= item.slides.length) {
       return { ok: false, reason: 'missing' };
     }
     const changed = this.liveCueId !== cueId || this.liveSlideIndex !== slideIndex;
@@ -185,7 +206,16 @@ export class Presenter {
 
   setTransition(transition: 'cut' | 'fade'): void {
     this.transition = transition;
+    this.sheet.globalStyle = normalizeGlobalStyle({ ...(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE), transition });
     this.emit();
+  }
+
+  setGlobalStyle(patch: Partial<GlobalStyle>): GlobalStyle {
+    const next = normalizeGlobalStyle({ ...(this.sheet.globalStyle || DEFAULT_GLOBAL_STYLE), ...patch });
+    this.sheet.globalStyle = next;
+    this.transition = next.transition;
+    this.emit();
+    return next;
   }
 
   setMedia(patch: Partial<MediaPlayback>): void {

@@ -8,6 +8,7 @@ export interface MediaFile {
   name: string;
   kind: 'video' | 'image';
   url: string;
+  thumbUrl: string | null;
 }
 
 export function ensureMediaDir(): void {
@@ -23,6 +24,32 @@ export function safeMediaName(name: string): string | null {
   return base;
 }
 
+export function isImageUpload(name: string): boolean {
+  return /\.(jpe?g|png|webp)$/i.test(name);
+}
+
+function uniqueImageName(originalName: string): string {
+  const base = path.basename(originalName);
+  const ext = path.extname(base).toLowerCase() || '.jpg';
+  const stem = base.replace(/\.[^.]+$/, '').replace(/[^\w.\-가-힣 ()]/g, '_').trim() || '사진';
+  let candidate = `${stem}${ext}`;
+  let index = 2;
+  while (fs.existsSync(path.join(MEDIA_DIR, candidate))) {
+    candidate = `${stem}-${index}${ext}`;
+    index += 1;
+  }
+  return candidate;
+}
+
+// 사진은 변환 없이 보관함에 바로 넣습니다.
+export function saveUploadedImage(sourcePath: string, originalName: string): string {
+  ensureMediaDir();
+  const name = uniqueImageName(originalName);
+  fs.copyFileSync(sourcePath, path.join(MEDIA_DIR, name));
+  fs.rmSync(sourcePath, { force: true });
+  return name;
+}
+
 export function listMedia(): MediaFile[] {
   ensureMediaDir();
   return fs
@@ -32,10 +59,12 @@ export function listMedia(): MediaFile[] {
     .filter((name) => fs.statSync(path.join(MEDIA_DIR, name)).isFile())
     .map((name) => {
       const ext = path.extname(name).toLowerCase();
+      const video = ext === '.mp4';
       return {
         name,
-        kind: ext === '.mp4' ? 'video' : 'image',
+        kind: video ? 'video' : 'image',
         url: `/media/${encodeURIComponent(name)}`,
+        thumbUrl: video ? `/media/thumbs/${encodeURIComponent(`${name}.jpg`)}` : `/media/${encodeURIComponent(name)}`,
       };
     });
 }

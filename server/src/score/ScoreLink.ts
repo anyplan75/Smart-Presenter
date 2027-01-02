@@ -5,7 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { CueItem, Slide } from '../protocol.js';
 import type { Presenter } from '../presenter.js';
 
-const PORT = Number(process.env.SCORE_LINK_PORT || 8791);
+const PORT = Number(process.env.SCORE_LINK_PORT || 42920);
 
 type SongSection = { timeSec: number; label: string };
 type SongMap = { songId: string; title: string; sections: SongSection[] };
@@ -47,6 +47,15 @@ export class ScoreLink {
     this.server = http.createServer();
     this.wss = new WebSocketServer({ server: this.server, path: '/ws' });
     this.wss.on('connection', (socket) => this.accept(socket));
+    // 포트가 이미 쓰여도 송출 서버 전체가 꺼지지 않게 합니다. 연동은 기본 꺼짐입니다.
+    const fail = (error: NodeJS.ErrnoException) => {
+      this.note = error.code === 'EADDRINUSE'
+        ? `스코어 연동 포트 ${PORT}이 이미 사용 중입니다.`
+        : '스코어 연동 소식을 열지 못했습니다.';
+      console.error(this.note);
+    };
+    this.server.on('error', fail);
+    this.wss.on('error', fail);
     this.server.listen(PORT, '127.0.0.1', () => {
       console.log(`스코어 연동 소식이 ${PORT} 포트에서 기다립니다.`);
     });

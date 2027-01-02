@@ -1,15 +1,30 @@
-import express from 'express';
+import express, { type Request } from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import os from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
+import multer from 'multer';
 import { ensureSampleBible, listBibleFiles, searchBible } from './bibles.js';
 import { ensureStarterCuesheet, listCuesheets, loadCuesheet, safeCueName } from './cues.js';
+import { cleanExtractedText, draftFromBulletin, draftsToItems, extractText, HangulLockedError } from './importer/index.js';
+import { ensureSampleHwpx } from './importer/sample-hwpx.js';
 import { checkLicense } from './license.js';
-import { listMedia, safeMediaName } from './media.js';
+import { libraryStatus, scanLibrary, searchLibrary, updateLibraryConfig } from './library/index.js';
+import { ensureLibrarySamples } from './library/samples.js';
+import { isImageUpload, listMedia, safeMediaName, saveUploadedImage } from './media.js';
+import {
+  enqueueMissingThumbs,
+  enqueueUpload,
+  incomingDir,
+  isVideoUpload,
+  onPipeline,
+  pipelineStatus,
+  thumbPathFor,
+} from './media/transcoder.js';
 import { CLIENT_DIST, MEDIA_DIR } from './paths.js';
 import { Presenter } from './presenter.js';
-import { wrap, type Envelope } from './protocol.js';
+import { wrap, type CueItem, type Envelope, type GlobalStyle } from './protocol.js';
 import { newId, parseLyrics } from './slides.js';
 import type { AiSuggestion } from './ai/types.js';
 import { BridgeManager } from './bridge/BridgeManager.js';
@@ -18,12 +33,37 @@ import { SuggestionEngine } from './ai/SuggestionEngine.js';
 import type { AiSettings } from './ai/types.js';
 import { ScoreLink } from './score/ScoreLink.js';
 
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 42900);
 const HEARTBEAT_MS = 5000;
 const STALE_MS = 15000;
 
 ensureSampleBible();
+ensureLibrarySamples();
+scanLibrary();
+void ensureSampleHwpx().catch(() => undefined);
 const presenter = new Presenter(ensureStarterCuesheet());
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const mediaUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req: Request, _file: Express.Multer.File, cb: (error: Error | null, destination: string) => void) =>
+      cb(null, incomingDir()),
+    filename: (_req: Request, file: Express.Multer.File, cb: (error: Error | null, filename: string) => void) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.bin';
+      cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 * 1024, files: 40 },
+});
+
+function localIPv4(): string[] {
+  const found: string[] = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) found.push(net.address);
+    }
+  }
+  return found;
+}
 const bridge = new BridgeManager(presenter);
 bridge.onSlideChange = () => emitTrigger();
 const ai = new SuggestionEngine(presenter);
@@ -72,7 +112,17 @@ presenter.onChange(() => {
 });
 
 const app = express();
-app.use(express.json({ limit: '2mb' }));
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+app.use(express.json({ limit: '20mb' }));
 
 app.get('/api/bridge', (_req, res) => {
   res.json(bridge.status());
@@ -169,8 +219,128 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: license.ok, license: license.reason });
 });
 
+app.get('/api/info', (_req, res) => {
+  const ips = localIPv4();
+  res.json({
+    port: PORT,
+    ips,
+    host: ips[0] || '127.0.0.1',
+    operator: `http://${ips[0] || '127.0.0.1'}:${PORT}/`,
+  });
+});
+
+app.get('/api/library', (_req, res) => {
+  res.json(libraryStatus());
+});
+
+app.post('/api/library', (req, res) => {
+  res.json(updateLibraryConfig(req.body || {}));
+});
+
+app.post('/api/library/scan', (_req, res) => {
+  scanLibrary();
+  res.json(libraryStatus());
+});
+
+app.get('/api/library/search', (req, res) => {
+  res.json(searchLibrary(String(req.query.q || '')));
+});
+
+app.post('/api/import/preview', upload.single('file'), async (req, res) => {
+  try {
+    const extracted = await extractText({
+      text: typeof req.body?.text === 'string' ? req.body.text : undefined,
+      filename: req.file?.originalname || String(req.body?.filename || ''),
+      mime: req.file?.mimetype || String(req.body?.mime || ''),
+      buffer: req.file?.buffer,
+    });
+    const text = cleanExtractedText(extracted.text);
+    const drafted = draftFromBulletin(text);
+    res.json({ text, kind: extracted.kind, ...drafted });
+  } catch (error) {
+    if (error instanceof HangulLockedError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    res.status(400).json({ error: '문서 글을 읽지 못했습니다. 파일 형식과 글자 인코딩을 확인해 주세요.' });
+  }
+});
+
+app.post('/api/import/apply', (req, res) => {
+  const drafts = Array.isArray(req.body?.drafts) ? req.body.drafts : [];
+  const kept = drafts.filter((draft: { included?: boolean }) => draft.included !== false);
+  const items = draftsToItems(kept);
+  const mode = req.body?.mode === 'append' ? 'append' : 'replace';
+  presenter.replaceItems(mode === 'append' ? [...presenter.sheet.items, ...items] : items);
+  presenter.save();
+  res.json({ items: presenter.sheet.items });
+});
+
+app.post('/api/import/items', (req, res) => {
+  const items = Array.isArray(req.body?.items) ? (req.body.items as CueItem[]) : [];
+  if (items.length === 0) {
+    res.status(400).json({ error: '반영할 순서가 없습니다.' });
+    return;
+  }
+  const mode = req.body?.mode === 'append' ? 'append' : 'replace';
+  presenter.replaceItems(mode === 'append' ? [...presenter.sheet.items, ...items] : items);
+  presenter.save();
+  res.json({ items: presenter.sheet.items });
+});
+
 app.get('/api/media', (_req, res) => {
+  res.json({ files: listMedia(), pipeline: pipelineStatus() });
+});
+
+// 배경 파일과 썸네일을 함께 지웁니다. 상위 폴더 이름은 받지 않습니다.
+app.delete('/api/media/:name', (req, res) => {
+  const name = safeMediaName(decodeURIComponent(req.params.name));
+  if (!name) {
+    res.status(400).json({ error: '지울 수 없는 파일 이름입니다.' });
+    return;
+  }
+  const file = path.join(MEDIA_DIR, name);
+  if (!fs.existsSync(file)) {
+    res.status(404).json({ error: '배경 파일을 찾지 못했습니다.' });
+    return;
+  }
+  fs.rmSync(file, { force: true });
+  fs.rmSync(thumbPathFor(name), { force: true });
+  const items = presenter.sheet.items.map((item) => (item.mediaFile === name ? { ...item, mediaFile: null } : item));
+  presenter.replaceItems(items);
+  if (presenter.sheet.globalStyle?.backgroundMediaUrl === name) {
+    presenter.setGlobalStyle({ backgroundMediaUrl: null });
+  }
+  presenter.save();
+  publishState();
   res.json({ files: listMedia() });
+});
+
+app.post('/api/media', mediaUpload.array('files', 40), (req, res) => {
+  const files = Array.isArray(req.files) ? req.files : [];
+  if (files.length === 0) {
+    res.status(400).json({ error: '올릴 배경 영상이 없습니다.' });
+    return;
+  }
+  const accepted: string[] = [];
+  for (const file of files) {
+    const original = path.basename(file.originalname || file.filename);
+    if (isImageUpload(original)) {
+      accepted.push(saveUploadedImage(file.path, original));
+      continue;
+    }
+    if (!isVideoUpload(original)) {
+      fs.rmSync(file.path, { force: true });
+      continue;
+    }
+    enqueueUpload(file.path, original);
+    accepted.push(original);
+  }
+  if (accepted.length === 0) {
+    res.status(400).json({ error: 'mp4, mov, mkv, avi, wmv 영상과 jpg, png, webp 사진만 올릴 수 있습니다.' });
+    return;
+  }
+  res.json({ accepted, pipeline: pipelineStatus() });
 });
 
 app.get('/api/bibles', (_req, res) => {
@@ -195,6 +365,25 @@ app.get('/api/cuesheets/:name', (req, res) => {
   res.json(sheet);
 });
 
+app.get('/media/thumbs/:name', (req, res) => {
+  const name = path.basename(decodeURIComponent(req.params.name));
+  if (!name.endsWith('.jpg') || name !== decodeURIComponent(req.params.name)) {
+    res.status(400).end();
+    return;
+  }
+  const mediaName = name.slice(0, -4);
+  if (!safeMediaName(mediaName)) {
+    res.status(400).end();
+    return;
+  }
+  const file = thumbPathFor(mediaName);
+  if (!fs.existsSync(file)) {
+    res.status(404).end();
+    return;
+  }
+  res.sendFile(file);
+});
+
 app.get('/media/:name', (req, res) => {
   const name = safeMediaName(decodeURIComponent(req.params.name));
   if (!name) {
@@ -212,14 +401,14 @@ app.get('/media/:name', (req, res) => {
 const viteDev = process.env.VITE_DEV === '1';
 
 if (viteDev) {
-  // 개발 중에는 화면 요청을 Vite(5173)로 넘깁니다. 출력 주소는 8787 하나로 맞춥니다.
+  // 개발 중에는 화면 요청을 Vite(42930)로 넘깁니다. 출력 주소는 42900 하나로 맞춥니다.
   app.use(async (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/media') || req.path.startsWith('/ws')) {
       next();
       return;
     }
     try {
-      const upstream = await fetch(`http://127.0.0.1:5173${req.originalUrl}`);
+      const upstream = await fetch(`http://127.0.0.1:42930${req.originalUrl}`);
       res.status(upstream.status);
       upstream.headers.forEach((value, key) => {
         if (key === 'content-encoding' || key === 'transfer-encoding' || key === 'content-length') return;
@@ -249,6 +438,7 @@ wss.on('connection', (socket) => {
   const client: Client = { id, role: 'unknown', socket, lastBeat: Date.now() };
   clients.set(id, client);
   send(socket, 'STATE_SYNC', presenter.snapshot());
+  send(socket, 'MEDIA_PIPELINE', pipelineStatus());
 
   socket.on('message', (raw) => {
     let msg: Envelope;
@@ -320,10 +510,18 @@ function handle(client: Client, msg: Envelope): void {
     if (typeof payload.name === 'string' && safeCueName(payload.name)) {
       presenter.rename(safeCueName(payload.name) as string);
     }
+    if (payload.globalStyle && typeof payload.globalStyle === 'object') {
+      presenter.setGlobalStyle(payload.globalStyle as Partial<GlobalStyle>);
+    }
     if (Array.isArray(payload.items)) {
       presenter.replaceItems(payload.items as Presenter['sheet']['items']);
     }
     presenter.save();
+    return;
+  }
+
+  if (msg.type === 'CMD_STYLE') {
+    presenter.setGlobalStyle((payload.globalStyle || payload) as Partial<GlobalStyle>);
     return;
   }
 
@@ -456,6 +654,12 @@ setInterval(() => {
 setInterval(() => {
   broadcast('HEARTBEAT', { ok: true });
 }, HEARTBEAT_MS);
+
+onPipeline((event, payload) => {
+  if (event === 'ready') broadcast('MEDIA_READY', payload);
+  else broadcast('MEDIA_PIPELINE', payload);
+});
+enqueueMissingThumbs();
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`서버가 ${PORT} 포트에서 기다립니다.`);

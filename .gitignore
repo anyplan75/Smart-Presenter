@@ -8,6 +8,7 @@ secrets/
 *.pem
 *.p8
 *.p12
+*.provisionprofile
 
 # 설치·실행 파일과 빌드 결과는 올리지 않습니다.
 EXE/
@@ -15,6 +16,8 @@ node_modules/
 build/
 dist/
 release/
+ios/App/Pods/
+ios/App/App/public/
 DerivedData/
 client/dist/
 server/dist/
@@ -24,6 +27,12 @@ data/media/*
 !data/media/.gitkeep
 data/cuesheets/*.json
 data/bridge-mapping.json
+data/library-config.json
+data/tessdata/*
+!data/tessdata/.gitkeep
+data/samples/*.hwpx
+data/samples/*.hwp
+ios/App/CapApp-SPM/symlinks/
 
 # 컴퓨터가 자동으로 만드는 파일은 올리지 않습니다.
 .DS_Store

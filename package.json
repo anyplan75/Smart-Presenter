@@ -7,12 +7,78 @@
     "server",
     "client"
   ],
+  "main": "desktop/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "npm run build -w client && npm run build -w server",
-    "start": "node server/dist/index.js"
+    "start": "node server/dist/index.js",
+    "mac": "npm run build && electron .",
+    "mac:mas": "zsh scripts/mac-testflight-upload.sh",
+    "build:ios": "npm run build -w client && cap sync ios",
+    "ios:testflight": "zsh scripts/ios-testflight-upload.sh"
   },
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "concurrently": "^9.2.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.anyplan75.smartpresenter.mac",
+    "productName": "Smart Presenter",
+    "copyright": "Copyright (c) 2026 anyplan75",
+    "asar": true,
+    "afterPack": "scripts/after-pack-mas.cjs",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/main.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "server/dist",
+        "to": "server/dist"
+      },
+      {
+        "from": "client/dist",
+        "to": "client/dist"
+      },
+      {
+        "from": "build/mas-runtime/node_modules",
+        "to": "node_modules",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "mas"
+      ],
+      "identity": null,
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
+    },
+    "mas": {
+      "category": "public.app-category.music",
+      "identity": "3rd Party Mac",
+      "provisioningProfile": "build/mas/Smart_Presenter_Mac_App_Store.provisionprofile",
+      "entitlements": "desktop/entitlements/mas.plist",
+      "entitlementsInherit": "desktop/entitlements/mas.inherit.plist",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "type": "distribution",
+      "extendInfo": {
+        "CFBundleDisplayName": "Smart Presenter",
+        "ElectronTeamID": "ZJYZ656BL8",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "같은 와이파이의 아이폰·아이패드가 맥 본체에 붙어 송출을 조종합니다."
+      }
+    }
   }
 }

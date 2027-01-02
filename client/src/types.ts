@@ -1,5 +1,24 @@
 export type SlideStyle = 'center' | 'broadcast2' | 'scripture';
-export type CueKind = 'song' | 'bible' | 'media';
+export type CueKind = 'song' | 'bible' | 'media' | 'title';
+export type StyleTemplate = 'ceremony' | 'main_center' | 'broadcast_lower' | 'bible_margin';
+export type StyleAlign = 'left' | 'center' | 'right';
+export type StyleWeight = 'normal' | 'bold';
+
+export interface GlobalStyle {
+  template: StyleTemplate;
+  fontSizeScale: number;
+  textAlign: StyleAlign;
+  backgroundMediaUrl: string | null;
+  transition: 'cut' | 'fade';
+  eventTitle: string;
+  showEventTitle: boolean;
+  fontFamily: string;
+  titleSize: number;
+  subtitleSize: number;
+  fontWeight: StyleWeight;
+  textColor: string;
+  accentColor: string;
+}
 
 export interface Slide {
   id: string;
@@ -15,6 +34,9 @@ export interface CueItem {
   style: SlideStyle;
   mediaFile: string | null;
   slides: Slide[];
+  unlinked?: boolean;
+  useOverride?: boolean;
+  overrideStyle?: Partial<GlobalStyle>;
 }
 
 export interface PublicSlide {
@@ -27,6 +49,9 @@ export interface PublicSlide {
   slideIndex: number;
   section: string;
   text: string;
+  fontSizeScale?: number;
+  textAlign?: StyleAlign;
+  look?: GlobalStyle;
 }
 
 export interface PresenterState {
@@ -50,6 +75,7 @@ export interface PresenterState {
   items: CueItem[];
   outputs: { id: string; role: string; stale: boolean }[];
   staleOutputCount: number;
+  globalStyle: GlobalStyle;
 }
 
 export interface Envelope<T = unknown> {
@@ -63,6 +89,16 @@ export interface MediaFile {
   name: string;
   kind: 'video' | 'image';
   url: string;
+  thumbUrl?: string | null;
+}
+
+export interface MediaPipeline {
+  active: boolean;
+  done: number;
+  total: number;
+  percent: number;
+  currentName: string;
+  failures: { name: string; error: string }[];
 }
 
 export interface BibleHit {
@@ -73,6 +109,22 @@ export interface BibleHit {
   text: string;
   ref: string;
 }
+
+export const defaultGlobalStyle = (): GlobalStyle => ({
+  template: 'main_center',
+  fontSizeScale: 1,
+  textAlign: 'center',
+  backgroundMediaUrl: null,
+  transition: 'cut',
+  eventTitle: '',
+  showEventTitle: false,
+  fontFamily: 'Pretendard',
+  titleSize: 9,
+  subtitleSize: 4.8,
+  fontWeight: 'bold',
+  textColor: '#FFFFFF',
+  accentColor: '#3B82F6',
+});
 
 export const emptyState = (): PresenterState => ({
   externalSyncLocked: false,
@@ -89,4 +141,5 @@ export const emptyState = (): PresenterState => ({
   items: [],
   outputs: [],
   staleOutputCount: 0,
+  globalStyle: defaultGlobalStyle(),
 });

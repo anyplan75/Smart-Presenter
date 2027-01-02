@@ -3,6 +3,7 @@ import path from 'node:path';
 import { CUE_DIR } from './paths.js';
 import type { CueSheet } from './protocol.js';
 import { newId } from './slides.js';
+import { DEFAULT_GLOBAL_STYLE, normalizeGlobalStyle } from './style.js';
 
 export function ensureCueDir(): void {
   fs.mkdirSync(CUE_DIR, { recursive: true });
@@ -33,13 +34,21 @@ export function loadCuesheet(name: string): CueSheet | null {
   if (!fs.existsSync(file)) return null;
   const data = JSON.parse(fs.readFileSync(file, 'utf8')) as CueSheet;
   if (!data || !Array.isArray(data.items)) return null;
-  return { name: data.name || safe, items: data.items };
+  return {
+    name: data.name || safe,
+    items: data.items,
+    globalStyle: normalizeGlobalStyle(data.globalStyle || DEFAULT_GLOBAL_STYLE),
+  };
 }
 
 export function saveCuesheet(sheet: CueSheet): CueSheet {
   ensureCueDir();
   const safe = safeCueName(sheet.name) || '순서표';
-  const next: CueSheet = { name: safe, items: sheet.items };
+  const next: CueSheet = {
+    name: safe,
+    items: sheet.items,
+    globalStyle: normalizeGlobalStyle(sheet.globalStyle || DEFAULT_GLOBAL_STYLE),
+  };
   fs.writeFileSync(fileOf(safe), JSON.stringify(next, null, 2), 'utf8');
   return next;
 }
@@ -56,6 +65,7 @@ export function ensureStarterCuesheet(): CueSheet {
 function starter(): CueSheet {
   return {
     name: '샘플예배',
+    globalStyle: { ...DEFAULT_GLOBAL_STYLE },
     items: [
       {
         id: newId('cue'),
