@@ -176,41 +176,50 @@ export default function MainOut() {
 
       {ceremony && <div className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.18)_0%,rgba(0,0,0,0.62)_100%)]" />}
 
-      {state.layers.text && slide && (
+      {state.layers.text && slide && ceremony && (
+        <div
+          className={`absolute left-0 right-0 top-[45%] z-10 -translate-y-1/2 px-10 ${fade ? 'transition-opacity duration-200' : ''}`}
+          style={{ opacity: fade ? textOpacity : 1 }}
+          data-ceremony-block="true"
+        >
+          {look.showEventTitle && look.eventTitle && (
+            <div
+              className={`absolute bottom-full left-10 right-10 mb-[3vh] opacity-70 ${alignClass}`}
+              style={{ ...textStyle, fontSize: `${Math.max(14, vhPx(look.subtitleSize) * 0.7)}px` }}
+            >
+              {look.eventTitle}
+            </div>
+          )}
+          <FitText
+            text={parts.title || shown}
+            maxPx={vhPx(look.titleSize)}
+            textStyle={{ ...textStyle, letterSpacing: titleTrack }}
+            className={`w-full ${alignClass}`}
+          />
+          {parts.subtitle && (
+            <FitText
+              text={parts.subtitle}
+              maxPx={vhPx(look.subtitleSize)}
+              textStyle={textStyle}
+              className={`mt-[1.2vh] w-full ${alignClass}`}
+            />
+          )}
+        </div>
+      )}
+
+      {state.layers.text && slide && !ceremony && (
         <div
           className={`absolute inset-0 z-10 flex px-10 ${
-            ceremony
-              ? 'items-start justify-center pt-[45vh]'
-              : style === 'broadcast2'
-                ? 'items-end justify-center pb-16'
-                : 'items-center justify-center'
+            style === 'broadcast2' ? 'items-end justify-center pb-16' : 'items-center justify-center'
           } ${style === 'scripture' ? 'px-24' : ''} ${fade ? 'transition-opacity duration-200' : ''}`}
           style={{ opacity: fade ? textOpacity : 1 }}
         >
-          <div className={`w-full ${ceremony ? '-translate-y-1/2' : ''}`}>
-            {ceremony && look.showEventTitle && look.eventTitle && (
-              <div
-                className={`mb-[3vh] opacity-70 ${alignClass}`}
-                style={{ ...textStyle, fontSize: `${Math.max(14, vhPx(look.subtitleSize) * 0.7)}px` }}
-              >
-                {look.eventTitle}
-              </div>
-            )}
-            <FitText
-              text={ceremony ? parts.title || shown : shown}
-              maxPx={vhPx(look.titleSize)}
-              textStyle={{ ...textStyle, letterSpacing: ceremony ? titleTrack : undefined }}
-              className={`max-h-full w-full ${alignClass}`}
-            />
-            {ceremony && parts.subtitle && (
-              <FitText
-                text={parts.subtitle}
-                maxPx={vhPx(look.subtitleSize)}
-                textStyle={textStyle}
-                className={`mt-[1.2vh] max-h-full w-full ${alignClass}`}
-              />
-            )}
-          </div>
+          <FitText
+            text={shown}
+            maxPx={vhPx(look.titleSize)}
+            textStyle={textStyle}
+            className={`max-h-full w-full ${alignClass}`}
+          />
         </div>
       )}
 
