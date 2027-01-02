@@ -292,6 +292,30 @@ app.get('/api/media', (_req, res) => {
   res.json({ files: listMedia(), pipeline: pipelineStatus() });
 });
 
+// 배경 파일과 썸네일을 함께 지웁니다. 상위 폴더 이름은 받지 않습니다.
+app.delete('/api/media/:name', (req, res) => {
+  const name = safeMediaName(decodeURIComponent(req.params.name));
+  if (!name) {
+    res.status(400).json({ error: '지울 수 없는 파일 이름입니다.' });
+    return;
+  }
+  const file = path.join(MEDIA_DIR, name);
+  if (!fs.existsSync(file)) {
+    res.status(404).json({ error: '배경 파일을 찾지 못했습니다.' });
+    return;
+  }
+  fs.rmSync(file, { force: true });
+  fs.rmSync(thumbPathFor(name), { force: true });
+  const items = presenter.sheet.items.map((item) => (item.mediaFile === name ? { ...item, mediaFile: null } : item));
+  presenter.replaceItems(items);
+  if (presenter.sheet.globalStyle?.backgroundMediaUrl === name) {
+    presenter.setGlobalStyle({ backgroundMediaUrl: null });
+  }
+  presenter.save();
+  publishState();
+  res.json({ files: listMedia() });
+});
+
 app.post('/api/media', mediaUpload.array('files', 40), (req, res) => {
   const files = Array.isArray(req.files) ? req.files : [];
   if (files.length === 0) {

@@ -543,18 +543,18 @@ export default function OperatorApp() {
 
       {mode === 'prep' ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="border-b border-neutral-800 px-4 py-2">
-            <button className="rounded bg-teal-400 px-3 py-2 text-sm font-semibold text-black" onClick={() => setBulletinOpen(true)}>
-              문서로 순서 생성
-            </button>
-          </div>
           <div className="grid min-h-0 flex-1 grid-cols-[25%_50%_25%]">
             <aside className="flex min-h-0 flex-col border-r border-neutral-800 p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h2 className="font-semibold text-teal-300">행사 순서표 (큐시트)</h2>
-                <button className="flex items-center gap-1 rounded bg-teal-400 px-2 py-1 text-sm text-black" onClick={() => saveSheet()}>
-                  <Save size={14} /> 저장
-                </button>
+                <div className="flex items-center gap-1">
+                  <button className="rounded bg-teal-400 px-2 py-1 text-xs font-semibold text-black" onClick={() => setBulletinOpen(true)}>
+                    문서로 순서 생성
+                  </button>
+                  <button className="flex items-center gap-1 rounded bg-teal-400 px-2 py-1 text-sm text-black" onClick={() => saveSheet()}>
+                    <Save size={14} /> 저장
+                  </button>
+                </div>
               </div>
               <div className="mb-2 flex gap-2">
                 <select
@@ -784,14 +784,14 @@ export default function OperatorApp() {
                 <>
                   <p className="mb-2 text-sm text-neutral-400">빈 줄로 슬라이드가 나뉩니다. [1절] [후렴] 은 구역 꼬리표입니다.</p>
                   <textarea
-                    className="min-h-0 flex-1 resize-none rounded border border-neutral-700 bg-black p-3 leading-7"
+                    className="h-28 shrink-0 resize-none rounded border border-neutral-700 bg-black p-2 leading-6"
                     value={draft}
                     onChange={(event) => {
                       setDraft(event.target.value);
                       updateSelected({}, event.target.value);
                     }}
                   />
-                  <div className="mt-3 max-h-36 overflow-auto rounded border border-neutral-800 p-2">
+                  <div className="mt-2 max-h-44 overflow-auto rounded border border-neutral-800 p-2">
                     <div className="mb-2 flex items-center justify-between">
                       <div className="text-sm text-teal-300">슬라이드</div>
                       <button
@@ -808,7 +808,7 @@ export default function OperatorApp() {
                       <div key={slide.id} className="mb-1 flex items-center gap-1 text-sm">
                         <span className="w-8 shrink-0 text-neutral-400">{index + 1}</span>
                         <input
-                          className="min-w-0 flex-1 rounded border border-neutral-700 bg-black px-2 py-1"
+                          className="h-6 min-w-0 flex-1 rounded border border-neutral-700 bg-black px-2 py-0 text-sm"
                           value={slide.text}
                           onChange={(event) => {
                             if (!selected) return;
@@ -818,6 +818,23 @@ export default function OperatorApp() {
                             setSlides(slides);
                           }}
                         />
+                        <select
+                          title="외부 송신 꼬리표"
+                          className="h-6 w-20 shrink-0 rounded border border-neutral-700 bg-black px-1 text-xs"
+                          value={slide.triggerValue || ''}
+                          onChange={(event) => {
+                            if (!selected) return;
+                            const slides = selected.slides.map((row, rowIndex) =>
+                              rowIndex === index ? { ...row, triggerValue: event.target.value || undefined } : row,
+                            );
+                            setSlides(slides);
+                          }}
+                        >
+                          <option value="">없음</option>
+                          {triggerChoices.map((value) => (
+                            <option key={value}>{value}</option>
+                          ))}
+                        </select>
                         <button
                           className="rounded bg-neutral-800 px-1 text-xs"
                           disabled={index === 0}
@@ -856,31 +873,6 @@ export default function OperatorApp() {
                   </div>
                 </>
               )}
-
-              <div className="mt-3 max-h-28 overflow-auto">
-                <div className="mb-1 text-sm text-teal-300">외부 송신 꼬리표</div>
-                {(selected?.slides || []).map((slide, index) => (
-                  <label key={slide.id} className="mb-1 flex items-center gap-2 text-sm">
-                    <span className="w-16 shrink-0 text-neutral-400">{index + 1}장</span>
-                    <select
-                      className="rounded border border-neutral-700 bg-black px-2 py-1"
-                      value={slide.triggerValue || ''}
-                      onChange={(event) => {
-                        if (!selected) return;
-                        const slides = selected.slides.map((row, rowIndex) =>
-                          rowIndex === index ? { ...row, triggerValue: event.target.value || undefined } : row,
-                        );
-                        updateSelected({ slides });
-                      }}
-                    >
-                      <option value="">없음</option>
-                      {triggerChoices.map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-              </div>
 
               {worshipOn && (
                 <div className="mt-3">
@@ -1006,26 +998,44 @@ export default function OperatorApp() {
               {media.length === 0 && <p className="text-sm text-neutral-500">data/media 폴더에 영상이나 사진을 넣으세요.</p>}
               <div className="grid grid-cols-2 gap-2">
                 {media.map((file) => (
-                  <button
-                    key={file.name}
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData('text/media-name', file.name);
-                    }}
-                    className={`overflow-hidden rounded border ${
-                      selected?.mediaFile === file.name || state.globalStyle?.backgroundMediaUrl === file.name
-                        ? 'border-amber-400'
-                        : 'border-neutral-800'
-                    }`}
-                    onClick={() => {
-                      if (selected?.kind === 'media') updateSelected({ mediaFile: file.name });
-                      else if (selected) updateSelected({ mediaFile: file.name });
-                      else applyGlobal({ backgroundMediaUrl: file.name });
-                    }}
-                  >
-                    <img src={file.thumbUrl || file.url} alt={file.name} className="h-20 w-full object-cover" />
-                    <div className="truncate px-1 py-1 text-xs">{file.name}</div>
-                  </button>
+                  <div key={file.name} className="group relative">
+                    <button
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/media-name', file.name);
+                      }}
+                      className={`w-full overflow-hidden rounded border ${
+                        selected?.mediaFile === file.name || state.globalStyle?.backgroundMediaUrl === file.name
+                          ? 'border-amber-400'
+                          : 'border-neutral-800'
+                      }`}
+                      onClick={() => {
+                        if (selected?.kind === 'media') updateSelected({ mediaFile: file.name });
+                        else if (selected) updateSelected({ mediaFile: file.name });
+                        else applyGlobal({ backgroundMediaUrl: file.name });
+                      }}
+                    >
+                      <img src={file.thumbUrl || file.url} alt={file.name} className="h-20 w-full object-cover" />
+                      <div className="truncate px-1 py-1 text-xs">{file.name}</div>
+                    </button>
+                    <button
+                      type="button"
+                      title="배경 삭제"
+                      className="absolute right-1 top-1 hidden h-5 w-5 items-center justify-center rounded bg-black/80 text-sm text-white group-hover:flex"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (!window.confirm(`'${file.name}' 배경을 지울까요? 파일과 썸네일이 함께 지워집니다.`)) return;
+                        void fetch(`/api/media/${encodeURIComponent(file.name)}`, { method: 'DELETE' })
+                          .then((res) => {
+                            if (!res.ok) throw new Error('delete failed');
+                            refreshLists();
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
                 ))}
               </div>
               {selected?.mediaFile && (

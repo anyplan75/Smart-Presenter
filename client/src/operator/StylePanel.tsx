@@ -43,7 +43,8 @@ export default function StylePanel({
       <label className="mb-2 block text-sm">
         글꼴
         <select
-          className="mt-1 w-full rounded border border-neutral-700 bg-black px-2 py-2"
+          size={1}
+          className="mt-1 h-9 w-full rounded border border-neutral-700 bg-black px-2 py-1"
           value={canonicalFontFamily(style.fontFamily)}
           onChange={(event) => change({ fontFamily: event.target.value })}
         >
