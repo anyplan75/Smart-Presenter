@@ -7,7 +7,7 @@ export class OscHandler {
   private port: InstanceType<typeof osc.UDPPort> | null = null;
   private handler: MessageHandler | null = null;
   status: 'listening' | 'stopped' | 'error' = 'stopped';
-  listenPort = 9000;
+  listenPort = 42910;
 
   onMessage(handler: MessageHandler): void {
     this.handler = handler;

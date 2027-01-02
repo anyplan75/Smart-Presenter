@@ -5,7 +5,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { CueItem, Slide } from '../protocol.js';
 import type { Presenter } from '../presenter.js';
 
-const PORT = Number(process.env.SCORE_LINK_PORT || 8791);
+const PORT = Number(process.env.SCORE_LINK_PORT || 42920);
 
 type SongSection = { timeSec: number; label: string };
 type SongMap = { songId: string; title: string; sections: SongSection[] };

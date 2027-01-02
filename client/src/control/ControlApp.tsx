@@ -11,12 +11,12 @@ function normalizeHost(value: string): string {
   const trimmed = value.trim().replace(/\/$/, '');
   if (!trimmed) return '';
   if (/^https?:\/\//.test(trimmed)) return trimmed;
-  return `http://${trimmed.includes(':') ? trimmed : `${trimmed}:8787`}`;
+  return `http://${trimmed.includes(':') ? trimmed : `${trimmed}:42900`}`;
 }
 
 export default function ControlApp() {
   const wide = useMemo(() => window.innerWidth >= 768, []);
-  const [hostInput, setHostInput] = useState(savedHost() || '127.0.0.1:8787');
+  const [hostInput, setHostInput] = useState(savedHost() || '127.0.0.1:42900');
   const [host, setHost] = useState(savedHost());
   const [state, setState] = useState<PresenterState>(emptyState());
   const [connected, setConnected] = useState(false);
@@ -49,7 +49,7 @@ export default function ControlApp() {
           className="mb-3 rounded border border-neutral-700 bg-black px-3 py-3"
           value={hostInput}
           onChange={(event) => setHostInput(event.target.value)}
-          placeholder="예: 192.168.0.10:8787"
+          placeholder="예: 192.168.0.10:42900"
         />
         <button
           className="rounded bg-amber-400 py-3 font-bold text-black"

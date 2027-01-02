@@ -9,8 +9,8 @@ export function defaultMapping(): BridgeMapping {
   return {
     enabled: true,
     osc: {
-      listenPort: 9000,
-      targets: [{ host: '127.0.0.1', port: 9001 }],
+      listenPort: 42910,
+      targets: [{ host: '127.0.0.1', port: 43710 }],
     },
     midi: { inputName: '', outputName: '' },
     inboundRules: [

@@ -2,7 +2,7 @@
 // 사용: npx tsx server/scripts/test-osc.ts
 import osc from 'osc';
 
-const port = Number(process.env.OSC_PORT || 9000);
+const port = Number(process.env.OSC_PORT || 42910);
 const udp = new osc.UDPPort({
   localAddress: '0.0.0.0',
   localPort: 0,

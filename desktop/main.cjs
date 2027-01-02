@@ -6,7 +6,7 @@ const http = require('node:http');
 const path = require('node:path');
 
 const ROOT = process.env.SMART_PRESENTER_ROOT || path.resolve(__dirname, '..');
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 42900);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let serverProc = null;

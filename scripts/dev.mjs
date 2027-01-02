@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 42900);
 
 function localIPv4() {
   const nets = os.networkInterfaces();

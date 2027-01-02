@@ -33,7 +33,7 @@ import { SuggestionEngine } from './ai/SuggestionEngine.js';
 import type { AiSettings } from './ai/types.js';
 import { ScoreLink } from './score/ScoreLink.js';
 
-const PORT = Number(process.env.PORT || 8787);
+const PORT = Number(process.env.PORT || 42900);
 const HEARTBEAT_MS = 5000;
 const STALE_MS = 15000;
 
@@ -401,14 +401,14 @@ app.get('/media/:name', (req, res) => {
 const viteDev = process.env.VITE_DEV === '1';
 
 if (viteDev) {
-  // 개발 중에는 화면 요청을 Vite(5173)로 넘깁니다. 출력 주소는 8787 하나로 맞춥니다.
+  // 개발 중에는 화면 요청을 Vite(42930)로 넘깁니다. 출력 주소는 42900 하나로 맞춥니다.
   app.use(async (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/media') || req.path.startsWith('/ws')) {
       next();
       return;
     }
     try {
-      const upstream = await fetch(`http://127.0.0.1:5173${req.originalUrl}`);
+      const upstream = await fetch(`http://127.0.0.1:42930${req.originalUrl}`);
       res.status(upstream.status);
       upstream.headers.forEach((value, key) => {
         if (key === 'content-encoding' || key === 'transfer-encoding' || key === 'content-length') return;
