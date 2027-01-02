@@ -6,11 +6,30 @@ export const DEFAULT_GLOBAL_STYLE: GlobalStyle = {
   textAlign: 'center',
   backgroundMediaUrl: null,
   transition: 'cut',
+  eventTitle: '',
+  showEventTitle: false,
+  fontFamily: 'Pretendard',
+  titleSize: 9,
+  subtitleSize: 4.8,
+  fontWeight: 'bold',
+  textColor: '#FFFFFF',
+  accentColor: '#3B82F6',
 };
+
+function clamp(value: number, min: number, max: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function colorOf(value: unknown, fallback: string): string {
+  const text = String(value || '').trim();
+  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(text) ? text : fallback;
+}
 
 export function normalizeGlobalStyle(raw?: Partial<GlobalStyle> | null): GlobalStyle {
   const template =
-    raw?.template === 'broadcast_lower' || raw?.template === 'bible_margin' ? raw.template : 'main_center';
+    raw?.template === 'ceremony' || raw?.template === 'broadcast_lower' || raw?.template === 'bible_margin'
+      ? raw.template
+      : 'main_center';
   const textAlign = raw?.textAlign === 'left' || raw?.textAlign === 'right' ? raw.textAlign : 'center';
   const scale = Number(raw?.fontSizeScale);
   return {
@@ -19,6 +38,14 @@ export function normalizeGlobalStyle(raw?: Partial<GlobalStyle> | null): GlobalS
     textAlign,
     backgroundMediaUrl: raw?.backgroundMediaUrl ? String(raw.backgroundMediaUrl) : null,
     transition: raw?.transition === 'fade' ? 'fade' : 'cut',
+    eventTitle: String(raw?.eventTitle || ''),
+    showEventTitle: Boolean(raw?.showEventTitle),
+    fontFamily: String(raw?.fontFamily || DEFAULT_GLOBAL_STYLE.fontFamily),
+    titleSize: clamp(Number(raw?.titleSize), 5, 14, DEFAULT_GLOBAL_STYLE.titleSize),
+    subtitleSize: clamp(Number(raw?.subtitleSize), 2.5, 7, DEFAULT_GLOBAL_STYLE.subtitleSize),
+    fontWeight: raw?.fontWeight === 'normal' ? 'normal' : 'bold',
+    textColor: colorOf(raw?.textColor, DEFAULT_GLOBAL_STYLE.textColor),
+    accentColor: colorOf(raw?.accentColor, DEFAULT_GLOBAL_STYLE.accentColor),
   };
 }
 

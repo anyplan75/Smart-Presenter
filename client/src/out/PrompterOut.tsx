@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import FitText from './FitText';
+import { fontCss, lookOf, vhPx } from './look';
 import { useOutput } from './useOutput';
 
 function clock(sec: number): string {
@@ -21,9 +22,16 @@ export default function PrompterOut() {
   const alert = state.stageAlert && state.stageAlert.until > Date.now() ? state.stageAlert : null;
   const alertBg = alert?.level === 'warn' || alert?.level === 'warning' ? '#c2410c' : '#b91c1c';
   const slide = state.currentSlide;
-  const scale = slide?.fontSizeScale || 1;
-  const align = slide?.textAlign || 'center';
+  const look = lookOf(slide, state.globalStyle);
+  const nextLook = lookOf(state.nextSlide, state.globalStyle);
+  const align = look.textAlign || 'center';
   const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+  const textStyle = {
+    fontFamily: fontCss(look.fontFamily),
+    fontWeight: look.fontWeight === 'bold' ? 700 : 400,
+    color: look.textColor,
+    wordBreak: 'keep-all' as const,
+  };
 
   return (
     <div className="flex h-full w-full flex-col bg-black text-white">
@@ -39,16 +47,18 @@ export default function PrompterOut() {
       <section className="flex h-[55%] items-center justify-center px-8">
         <FitText
           text={state.layers.text ? slide?.text || '' : ''}
-          maxPx={Math.round(96 * scale)}
-          className={`max-h-full w-full font-bold text-white ${alignClass}`}
+          maxPx={vhPx(look.titleSize)}
+          textStyle={textStyle}
+          className={`max-h-full w-full ${alignClass}`}
         />
       </section>
 
       <section className="flex h-[20%] items-center justify-center border-t border-neutral-900 px-8">
         <FitText
           text={state.nextSlide?.text || ''}
-          maxPx={40}
-          className="max-h-full w-full text-center text-neutral-500"
+          maxPx={vhPx(nextLook.subtitleSize)}
+          textStyle={{ ...textStyle, color: '#737373', fontFamily: fontCss(nextLook.fontFamily) }}
+          className="max-h-full w-full text-center"
         />
       </section>
 

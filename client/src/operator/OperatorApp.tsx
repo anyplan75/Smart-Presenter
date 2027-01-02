@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Pause, Play, Plus, Save, Search, SkipBack } from 'lucide-react';
+import { ImagePlus, Pause, Play, Plus, Save, Search } from 'lucide-react';
 import { startBrowserSpeech } from '../ai/browserSpeech';
 import { startLevelMeter } from '../ai/level';
 import { loadAiSettings, saveAiSettings } from '../ai/settings';
@@ -221,7 +221,7 @@ export default function OperatorApp() {
   };
 
   const applyGlobal = (patch: Partial<GlobalStyle>) => {
-    const globalStyle = { ...(state.globalStyle || defaultGlobalStyle()), ...patch };
+    const globalStyle = { ...defaultGlobalStyle(), ...(state.globalStyle || {}), ...patch };
     setState((prev) => ({ ...prev, globalStyle, transition: globalStyle.transition }));
     send('CMD_STYLE', { globalStyle });
   };
@@ -507,7 +507,7 @@ export default function OperatorApp() {
             {state.cueName || '행사 제목'}
           </button>
         )}
-        <span className={`text-sm ${connected ? 'text-teal-300' : 'text-red-400'}`}>{connected ? '연결됨' : '서버 연결 끊김'}</span>
+        {!connected && <span className="text-sm text-red-400">서버 연결 끊김</span>}
         <div className="ml-auto flex items-center gap-2">
           {mode === 'live' && (
             <button
@@ -517,24 +517,24 @@ export default function OperatorApp() {
               외부 신호 차단
             </button>
           )}
-          <input
-            className="w-14 rounded border border-neutral-700 bg-black px-2 py-1"
-            value={timerMin}
-            onChange={(event) => setTimerMin(event.target.value)}
-          />
-          <span className="text-sm">분</span>
-          <button className="rounded bg-neutral-800 px-2 py-2" onClick={() => send('CMD_TIMER', { action: 'start', durationSec: Number(timerMin) * 60 })}>
-            <Play size={16} />
-          </button>
-          <button className="rounded bg-neutral-800 px-2 py-2" onClick={() => send('CMD_TIMER', { action: 'pause' })}>
-            <Pause size={16} />
-          </button>
-          <button className="rounded bg-neutral-800 px-2 py-2" onClick={() => send('CMD_TIMER', { action: 'reset' })}>
-            <SkipBack size={16} />
-          </button>
-          <span className="w-14 text-right text-amber-300">
-            {Math.floor(state.timer.remainingSec / 60)}:{String(state.timer.remainingSec % 60).padStart(2, '0')}
-          </span>
+          <div className="flex items-center gap-1 rounded border border-neutral-700 px-2 py-1" title="타이머">
+            <span className="text-sm text-neutral-400">타이머</span>
+            <input
+              className="w-10 rounded border border-neutral-700 bg-black px-1 py-1 text-sm"
+              value={timerMin}
+              onChange={(event) => setTimerMin(event.target.value)}
+            />
+            <span className="text-xs text-neutral-500">분</span>
+            <button className="rounded bg-neutral-800 px-2 py-1" onClick={() => send('CMD_TIMER', { action: state.timer.running ? 'pause' : 'start', durationSec: Number(timerMin) * 60 })}>
+              {state.timer.running ? <Pause size={14} /> : <Play size={14} />}
+            </button>
+            <button className="rounded bg-neutral-800 px-2 py-1 text-xs" onClick={() => send('CMD_TIMER', { action: 'reset' })}>
+              초기화
+            </button>
+            <span className="w-12 text-right text-sm text-amber-300">
+              {Math.floor(state.timer.remainingSec / 60)}:{String(state.timer.remainingSec % 60).padStart(2, '0')}
+            </span>
+          </div>
           <button className="rounded border border-neutral-700 px-3 py-2 text-sm" onClick={() => setSettingsOpen(true)}>
             ⚙ 설정
           </button>
@@ -978,6 +978,7 @@ export default function OperatorApp() {
                 onTab={setStyleTab}
                 globalStyle={state.globalStyle || defaultGlobalStyle()}
                 selected={selected}
+                media={media}
                 onGlobal={applyGlobal}
                 onItem={(patch) => updateSelected(patch)}
               />
@@ -1091,6 +1092,14 @@ export default function OperatorApp() {
             </aside>
 
             <main className="min-h-0 overflow-auto p-3">
+              <div className="mb-3 flex gap-2">
+                <button className="rounded bg-neutral-800 px-4 py-2" onClick={() => send('CMD_LIVE', { action: 'prev' })}>
+                  이전 장
+                </button>
+                <button className="rounded bg-amber-400 px-4 py-2 font-semibold text-black" onClick={() => send('CMD_LIVE', { action: 'next' })}>
+                  다음 장
+                </button>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {(liveItem?.slides || []).map((slide, index) => {
                   const active = state.liveCueId === liveItem?.id && state.liveSlideIndex === index;

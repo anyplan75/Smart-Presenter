@@ -1,10 +1,11 @@
-import type { CueItem, GlobalStyle } from '../types';
+import type { CueItem, GlobalStyle, MediaFile } from '../types';
 import { defaultGlobalStyle } from '../types';
+import { FONT_CHOICES } from '../out/look';
 
 const TEMPLATES: { id: GlobalStyle['template']; label: string }[] = [
-  { id: 'main_center', label: '현장 중앙형' },
-  { id: 'broadcast_lower', label: '방송 하단형' },
-  { id: 'bible_margin', label: '말씀 여백형' },
+  { id: 'ceremony', label: '기념식·행사형' },
+  { id: 'main_center', label: '일반 자막(중앙)형' },
+  { id: 'broadcast_lower', label: '방송 하단 2줄형' },
 ];
 
 export default function StylePanel({
@@ -12,6 +13,7 @@ export default function StylePanel({
   onTab,
   globalStyle,
   selected,
+  media,
   onGlobal,
   onItem,
 }: {
@@ -19,13 +21,16 @@ export default function StylePanel({
   onTab: (tab: 'global' | 'item') => void;
   globalStyle: GlobalStyle;
   selected: CueItem | null;
+  media: MediaFile[];
   onGlobal: (patch: Partial<GlobalStyle>) => void;
   onItem: (patch: Partial<CueItem>) => void;
 }) {
-  const look = selected?.useOverride ? { ...globalStyle, ...selected.overrideStyle } : globalStyle;
+  const base = { ...defaultGlobalStyle(), ...(globalStyle || {}) };
+  const look = selected?.useOverride ? { ...base, ...(selected.overrideStyle || {}) } : base;
 
   const fields = (style: GlobalStyle, change: (patch: Partial<GlobalStyle>) => void, locked: boolean) => (
     <div className={locked ? 'pointer-events-none opacity-50' : ''}>
+      <div className="mb-2 text-sm text-neutral-400">서식</div>
       {TEMPLATES.map((item) => (
         <button
           key={item.id}
@@ -36,16 +41,73 @@ export default function StylePanel({
         </button>
       ))}
       <label className="mb-2 block text-sm">
-        글자 크기 {style.fontSizeScale.toFixed(2)}
+        글꼴
+        <select
+          className="mt-1 w-full rounded border border-neutral-700 bg-black px-2 py-2"
+          value={style.fontFamily}
+          onChange={(event) => change({ fontFamily: event.target.value })}
+        >
+          {FONT_CHOICES.map((font) => (
+            <option key={font.id} value={font.id}>
+              {font.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="mb-2 block text-sm">
+        제목 크기 {style.titleSize.toFixed(1)}vh
         <input
           type="range"
-          min={0.5}
-          max={2}
-          step={0.05}
-          value={style.fontSizeScale}
+          min={5}
+          max={14}
+          step={0.1}
+          value={style.titleSize}
           className="w-full"
-          onChange={(event) => change({ fontSizeScale: Number(event.target.value) })}
+          onChange={(event) => change({ titleSize: Number(event.target.value) })}
         />
+      </label>
+      <label className="mb-2 block text-sm">
+        부제·본문 크기 {style.subtitleSize.toFixed(1)}vh
+        <input
+          type="range"
+          min={2.5}
+          max={7}
+          step={0.1}
+          value={style.subtitleSize}
+          className="w-full"
+          onChange={(event) => change({ subtitleSize: Number(event.target.value) })}
+        />
+      </label>
+      <div className="mb-2 flex gap-1">
+        {(['normal', 'bold'] as const).map((weight) => (
+          <button
+            key={weight}
+            className={`flex-1 rounded py-1 text-sm ${style.fontWeight === weight ? 'bg-teal-400 text-black' : 'bg-neutral-900'}`}
+            onClick={() => change({ fontWeight: weight })}
+          >
+            {weight === 'bold' ? '굵게' : '보통'}
+          </button>
+        ))}
+      </div>
+      <label className="mb-2 flex items-center justify-between text-sm">
+        글자 색
+        <input type="color" value={style.textColor} onChange={(event) => change({ textColor: event.target.value })} />
+      </label>
+      <label className="mb-2 flex items-center justify-between text-sm">
+        포인트 색
+        <input type="color" value={style.accentColor} onChange={(event) => change({ accentColor: event.target.value })} />
+      </label>
+      <label className="mb-2 block text-sm">
+        행사명
+        <input
+          className="mt-1 w-full rounded border border-neutral-700 bg-black px-2 py-2"
+          value={style.eventTitle}
+          onChange={(event) => change({ eventTitle: event.target.value })}
+        />
+      </label>
+      <label className="mb-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={style.showEventTitle} onChange={(event) => change({ showEventTitle: event.target.checked })} />
+        행사명 표시
       </label>
       <div className="mb-2 flex gap-1">
         {(['left', 'center', 'right'] as const).map((align) => (
@@ -62,10 +124,25 @@ export default function StylePanel({
         className="mb-3 w-full rounded bg-neutral-900 py-2 text-sm"
         onClick={() => change({ transition: style.transition === 'cut' ? 'fade' : 'cut' })}
       >
-        전환 {style.transition === 'cut' ? '즉시' : '겹침'}
+        전환 {style.transition === 'cut' ? '즉시' : '페이드'}
       </button>
+      <div className="mb-1 text-sm text-neutral-400">배경</div>
+      <div className="grid grid-cols-2 gap-2">
+        {media.map((file) => (
+          <button
+            key={file.name}
+            className={`overflow-hidden rounded border ${style.backgroundMediaUrl === file.name ? 'border-amber-400' : 'border-neutral-800'}`}
+            onClick={() => change({ backgroundMediaUrl: file.name })}
+          >
+            <img src={file.thumbUrl || file.url} alt={file.name} className="h-16 w-full object-cover" />
+            <div className="truncate px-1 py-1 text-xs">{file.name}</div>
+          </button>
+        ))}
+      </div>
       {style.backgroundMediaUrl && (
-        <p className="mb-2 truncate text-xs text-neutral-400">전체 배경: {style.backgroundMediaUrl}</p>
+        <button className="mt-2 text-sm text-neutral-400" onClick={() => change({ backgroundMediaUrl: null })}>
+          배경 빼기
+        </button>
       )}
     </div>
   );
@@ -81,7 +158,7 @@ export default function StylePanel({
         </button>
       </div>
       {tab === 'global' ? (
-        fields(globalStyle || defaultGlobalStyle(), onGlobal, false)
+        fields(base, onGlobal, false)
       ) : (
         <div>
           <label className="mb-3 flex items-center gap-2 text-sm">
@@ -91,15 +168,21 @@ export default function StylePanel({
               onChange={(event) =>
                 onItem({
                   useOverride: event.target.checked,
-                  overrideStyle: event.target.checked ? selected?.overrideStyle || { ...globalStyle } : selected?.overrideStyle,
+                  overrideStyle: event.target.checked ? selected?.overrideStyle || { ...base } : selected?.overrideStyle,
                 })
               }
             />
             이 항목만 개별 스타일 사용
           </label>
+          <button
+            className="mb-3 w-full rounded border border-neutral-700 py-2 text-sm"
+            onClick={() => onItem({ useOverride: false })}
+          >
+            전체 스타일로 되돌리기
+          </button>
           {fields(
             look,
-            (patch) => onItem({ useOverride: true, overrideStyle: { ...(selected?.overrideStyle || globalStyle), ...patch } }),
+            (patch) => onItem({ useOverride: true, overrideStyle: { ...(selected?.overrideStyle || base), ...patch } }),
             !selected?.useOverride,
           )}
         </div>

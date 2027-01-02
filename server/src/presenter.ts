@@ -154,6 +154,8 @@ export class Presenter {
     if (patch.title !== undefined) item.title = patch.title;
     if (patch.style !== undefined) item.style = patch.style;
     if (patch.mediaFile !== undefined) item.mediaFile = patch.mediaFile;
+    if (patch.useOverride !== undefined) item.useOverride = patch.useOverride;
+    if (patch.overrideStyle !== undefined) item.overrideStyle = patch.overrideStyle;
     if (patch.lyrics !== undefined) {
       const slides = parseLyrics(patch.lyrics);
       item.slides = slides.length > 0 ? slides : [{ id: newId('slide'), section: '', text: patch.lyrics }];

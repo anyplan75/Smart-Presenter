@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 // 글자가 칸을 넘치면 크기를 줄여 화면 안에 맞춥니다.
 export default function FitText({
@@ -6,11 +6,13 @@ export default function FitText({
   className,
   maxPx,
   nowrapLines = false,
+  textStyle,
 }: {
   text: string;
   className?: string;
   maxPx: number;
   nowrapLines?: boolean;
+  textStyle?: CSSProperties;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -23,13 +25,13 @@ export default function FitText({
       size -= 2;
       el.style.fontSize = `${size}px`;
     }
-  }, [text, maxPx, nowrapLines]);
+  }, [text, maxPx, nowrapLines, textStyle]);
 
   return (
     <div
       ref={ref}
       className={className}
-      style={{ fontSize: maxPx, lineHeight: 1.25, whiteSpace: nowrapLines ? 'pre' : 'pre-wrap' }}
+      style={{ fontSize: maxPx, lineHeight: 1.25, whiteSpace: nowrapLines ? 'pre' : 'pre-wrap', ...textStyle }}
     >
       {text}
     </div>

@@ -37,8 +37,9 @@ export type LayerFlags = {
 
 export type SlideStyle = 'center' | 'broadcast2' | 'scripture';
 
-export type StyleTemplate = 'main_center' | 'broadcast_lower' | 'bible_margin';
+export type StyleTemplate = 'ceremony' | 'main_center' | 'broadcast_lower' | 'bible_margin';
 export type StyleAlign = 'left' | 'center' | 'right';
+export type StyleWeight = 'normal' | 'bold';
 
 export interface GlobalStyle {
   template: StyleTemplate;
@@ -46,6 +47,14 @@ export interface GlobalStyle {
   textAlign: StyleAlign;
   backgroundMediaUrl: string | null;
   transition: 'cut' | 'fade';
+  eventTitle: string;
+  showEventTitle: boolean;
+  fontFamily: string;
+  titleSize: number;
+  subtitleSize: number;
+  fontWeight: StyleWeight;
+  textColor: string;
+  accentColor: string;
 }
 
 export type CueKind = 'song' | 'bible' | 'media' | 'title';

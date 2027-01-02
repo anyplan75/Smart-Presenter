@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import FitText from './FitText';
+import { fontCss, lookOf, splitTitleBody, vhPx } from './look';
 import { useOutput } from './useOutput';
 
 function releaseVideo(video: HTMLVideoElement | null): void {
@@ -131,10 +132,20 @@ export default function MainOut() {
   }, [isVideo, slot]);
 
   const style = slide?.style || 'center';
-  const align = slide?.textAlign || 'center';
-  const scale = slide?.fontSizeScale || 1;
+  const look = lookOf(slide, state.globalStyle);
+  const align = look.textAlign || slide?.textAlign || 'center';
   const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
   const imageUrl = !isVideo && state.layers.background ? slide?.mediaUrl || '' : '';
+  const ceremony = look.template === 'ceremony';
+  const parts = splitTitleBody(shown);
+  const titleTrack = parts.title.replace(/\s/g, '').length > 0 && parts.title.replace(/\s/g, '').length <= 4 ? '0.25em' : '0';
+  const textStyle = {
+    fontFamily: fontCss(look.fontFamily),
+    fontWeight: look.fontWeight === 'bold' ? 700 : 400,
+    color: look.textColor,
+    wordBreak: 'keep-all' as const,
+    textShadow: '0 2px 18px rgba(0,0,0,0.75)',
+  };
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black text-white">
@@ -163,18 +174,43 @@ export default function MainOut() {
         {imageUrl && <img className="absolute inset-0 h-full w-full object-cover" src={imageUrl} alt="" />}
       </div>
 
+      {ceremony && <div className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.18)_0%,rgba(0,0,0,0.62)_100%)]" />}
+
       {state.layers.text && slide && (
         <div
-          className={`absolute inset-0 z-10 flex p-10 ${
-            style === 'broadcast2' ? 'items-end justify-center pb-16' : 'items-center justify-center'
+          className={`absolute inset-0 z-10 flex px-10 ${
+            ceremony
+              ? 'items-start justify-center pt-[45vh]'
+              : style === 'broadcast2'
+                ? 'items-end justify-center pb-16'
+                : 'items-center justify-center'
           } ${style === 'scripture' ? 'px-24' : ''} ${fade ? 'transition-opacity duration-200' : ''}`}
           style={{ opacity: fade ? textOpacity : 1 }}
         >
-          <FitText
-            text={shown}
-            maxPx={Math.round((style === 'broadcast2' ? 56 : 84) * scale)}
-            className={`max-h-full w-full font-semibold drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] ${alignClass}`}
-          />
+          <div className={`w-full ${ceremony ? '-translate-y-1/2' : ''}`}>
+            {ceremony && look.showEventTitle && look.eventTitle && (
+              <div
+                className={`mb-[3vh] opacity-70 ${alignClass}`}
+                style={{ ...textStyle, fontSize: `${Math.max(14, vhPx(look.subtitleSize) * 0.7)}px` }}
+              >
+                {look.eventTitle}
+              </div>
+            )}
+            <FitText
+              text={ceremony ? parts.title || shown : shown}
+              maxPx={vhPx(look.titleSize)}
+              textStyle={{ ...textStyle, letterSpacing: ceremony ? titleTrack : undefined }}
+              className={`max-h-full w-full ${alignClass}`}
+            />
+            {ceremony && parts.subtitle && (
+              <FitText
+                text={parts.subtitle}
+                maxPx={vhPx(look.subtitleSize)}
+                textStyle={textStyle}
+                className={`mt-[1.2vh] max-h-full w-full ${alignClass}`}
+              />
+            )}
+          </div>
         </div>
       )}
 
