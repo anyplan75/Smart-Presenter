@@ -29,7 +29,7 @@ npm run dev
 - 설명, 주석, 문서는 초보자도 이해하기 쉬운 한국어로 씁니다.
 - 비밀 값(암호, 열쇠, 토큰)은 `비밀파일/.env`에만 둡니다. 코드·문서·커밋·로그에는 이름만 적습니다.
 - 이 GitHub 저장소는 누구나 볼 수 있는 공개 상태입니다. 커밋하기 전에 `git status`로 비밀 파일이 섞이지 않았는지 확인합니다.
-- 외부 글꼴·아이콘 CDN을 쓰지 않습니다. 글꼴은 `client/public/fonts/`에 넣은 파일만 씁니다. 기본은 Pretendard입니다. 고를 수 있는 글꼴은 고딕(Pretendard, Noto Sans KR), 명조(나눔명조, Noto Serif KR), 제주(제주 고딕, 제주 명조, 제주 한라산), 영문(Inter, Source Serif 4)입니다. 영문 글꼴을 고르면 한글은 앱에 넣은 한글 글꼴로 이어서 보여 줍니다.
+- 외부 글꼴·아이콘 CDN을 쓰지 않습니다. 글꼴은 `client/public/fonts/`에 넣은 파일만 씁니다. 기본은 Pretendard입니다. 고를 수 있는 글꼴은 고딕(Pretendard, Noto Sans KR), 명조(나눔명조, Noto Serif KR), 제주(제주 고딕, 제주 명조, 제주 한라산), 영문(Inter, Source Sans 3, Source Serif 4, Libre Baskerville)입니다. Inter와 Source Sans 3을 고르면 한글은 Pretendard로, Source Serif 4와 Libre Baskerville을 고르면 한글은 나눔명조로 이어서 보여 줍니다.
 - 성경 파일에는 저작권 있는 전문을 넣지 않습니다. 시험용 샘플은 직접 쓴 짧은 문장만 둡니다.
 - `data/media/`의 현장 파일, `data/cuesheets/`의 순서표, `data/bridge-mapping.json`의 외부 연동 설정은 커밋하지 않습니다.
 - 화면을 고치면 운영자 화면과 출력 화면 3종을 브라우저에서 확인합니다.

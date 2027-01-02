@@ -13,7 +13,9 @@ export const FONT_CHOICES = [
   { id: 'Jeju Myeongjo', label: '제주 명조', css: '"Jeju Myeongjo"', group: '제주' },
   { id: 'Jeju Hallasan', label: '제주 한라산', css: '"Jeju Hallasan"', group: '제주' },
   { id: 'Inter', label: 'Inter', css: '"Inter", "Pretendard"', group: '영문' },
+  { id: 'Source Sans 3', label: 'Source Sans 3', css: '"Source Sans 3", "Pretendard"', group: '영문' },
   { id: 'Source Serif 4', label: 'Source Serif 4', css: '"Source Serif 4", "Nanum Myeongjo"', group: '영문' },
+  { id: 'Libre Baskerville', label: 'Libre Baskerville', css: '"Libre Baskerville", "Nanum Myeongjo"', group: '영문' },
 ] as const;
 
 export function canonicalFontFamily(family?: string | null): string {

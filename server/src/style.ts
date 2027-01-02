@@ -34,7 +34,9 @@ const BUNDLED_FONTS = new Set([
   'Jeju Myeongjo',
   'Jeju Hallasan',
   'Inter',
+  'Source Sans 3',
   'Source Serif 4',
+  'Libre Baskerville',
 ]);
 
 // 목록에 없는 예전 글꼴 이름은 기본 고딕으로 바꿉니다.
