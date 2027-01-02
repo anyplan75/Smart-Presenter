@@ -48,7 +48,7 @@ export interface GlobalStyle {
   transition: 'cut' | 'fade';
 }
 
-export type CueKind = 'song' | 'bible' | 'media';
+export type CueKind = 'song' | 'bible' | 'media' | 'title';
 
 export interface Slide {
   id: string;

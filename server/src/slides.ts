@@ -41,6 +41,17 @@ export function flatten(items: CueItem[]): { item: CueItem; slide: Slide; index:
   return rows;
 }
 
+// 빈 슬라이드는 송출 화면을 비우지 않고 항목 제목을 보여 줍니다.
+export function shownSlideText(item: CueItem, slide: Slide): string {
+  const text = (slide.text || '').trim();
+  return text || item.title || '';
+}
+
+export function ensureSlides(item: CueItem): Slide[] {
+  if (Array.isArray(item.slides) && item.slides.length > 0) return item.slides;
+  return [{ id: newId('slide'), section: '', text: item.title || '' }];
+}
+
 export function toPublic(item: CueItem, slide: Slide, slideIndex: number, sheet?: CueSheet): PublicSlide {
   const look = sheet ? resolveItemStyle(sheet, item) : null;
   const mediaFile = item.mediaFile || look?.backgroundMediaUrl || null;
@@ -57,7 +68,7 @@ export function toPublic(item: CueItem, slide: Slide, slideIndex: number, sheet?
       : null,
     slideIndex,
     section: slide.section,
-    text: slide.text,
+    text: shownSlideText(item, slide),
   };
   return look ? applyResolvedLook(base, look) : base;
 }
@@ -85,6 +96,6 @@ export function locate(
 
 export function defaultStyle(kind: CueItem['kind']): SlideStyle {
   if (kind === 'bible') return 'scripture';
-  if (kind === 'media') return 'center';
+  if (kind === 'media' || kind === 'title') return 'center';
   return 'center';
 }

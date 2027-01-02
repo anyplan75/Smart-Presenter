@@ -1,8 +1,9 @@
 import { searchBible } from '../bibles.js';
 import { findHymn, findSong, hymnSlides, songSlides } from '../library/index.js';
+import { listMedia } from '../media.js';
 import type { CueItem } from '../protocol.js';
 import { newId, parseLyrics } from '../slides.js';
-import { classifyBulletin, type BulletinKind, type BulletinLine } from './classify.js';
+import { classifyBulletin, looksLikeHeader, type BulletinKind, type BulletinLine } from './classify.js';
 
 export interface DraftCue {
   kind: CueItem['kind'];
@@ -11,6 +12,8 @@ export interface DraftCue {
   unlinked: boolean;
   source: string;
   bulletinKind: BulletinKind;
+  mediaFile: string | null;
+  likelyHeader: boolean;
 }
 
 function bibleQuery(query: string): string {
@@ -27,40 +30,141 @@ function bibleText(query: string): { title: string; text: string } | null {
   return { title: hits.length === 1 ? hits[0].ref : title, text };
 }
 
+function compactName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\.[^.]+$/, '')
+    .replace(/[\s_\-()]/g, '');
+}
+
+// 문서의 영상 이름과 보관함 파일 이름이 같거나 서로 들어 있으면 연결합니다.
+export function matchMediaFile(query: string): string | null {
+  const needle = compactName(query);
+  if (!needle) return null;
+  const files = listMedia();
+  const exact = files.find((file) => compactName(file.name) === needle);
+  if (exact) return exact.name;
+  const partial = files.find((file) => {
+    const name = compactName(file.name);
+    return name.includes(needle) || needle.includes(name);
+  });
+  return partial?.name || null;
+}
+
 function lineToDraft(line: BulletinLine): DraftCue {
+  const header = line.likelyHeader || looksLikeHeader(line.raw);
   if (line.kind === 'hymn') {
     const hymn = findHymn(line.query) || findHymn(line.raw);
     if (hymn) {
-      return { kind: 'song', title: hymn.title, text: hymn.text, unlinked: false, source: line.raw, bulletinKind: line.kind };
+      return {
+        kind: 'song',
+        title: hymn.title,
+        text: hymn.text,
+        unlinked: false,
+        source: line.raw,
+        bulletinKind: line.kind,
+        mediaFile: null,
+        likelyHeader: header,
+      };
     }
-    return { kind: 'song', title: line.title || line.raw, text: '', unlinked: true, source: line.raw, bulletinKind: line.kind };
+    return {
+      kind: 'song',
+      title: line.title || line.raw,
+      text: line.raw,
+      unlinked: true,
+      source: line.raw,
+      bulletinKind: line.kind,
+      mediaFile: null,
+      likelyHeader: header,
+    };
   }
   if (line.kind === 'bible') {
     const bible = bibleText(line.query) || bibleText(line.raw);
     if (bible) {
-      return { kind: 'bible', title: bible.title, text: bible.text, unlinked: false, source: line.raw, bulletinKind: line.kind };
+      return {
+        kind: 'bible',
+        title: bible.title,
+        text: bible.text,
+        unlinked: false,
+        source: line.raw,
+        bulletinKind: line.kind,
+        mediaFile: null,
+        likelyHeader: header,
+      };
     }
-    return { kind: 'bible', title: line.title || line.raw, text: '', unlinked: true, source: line.raw, bulletinKind: line.kind };
+    return {
+      kind: 'bible',
+      title: line.title || line.raw,
+      text: line.raw,
+      unlinked: true,
+      source: line.raw,
+      bulletinKind: line.kind,
+      mediaFile: null,
+      likelyHeader: header,
+    };
   }
   if (line.kind === 'song') {
     const song = findSong(line.query) || findSong(line.raw);
     if (song) {
-      return { kind: 'song', title: song.title, text: song.text, unlinked: false, source: line.raw, bulletinKind: line.kind };
+      return {
+        kind: 'song',
+        title: song.title,
+        text: song.text,
+        unlinked: false,
+        source: line.raw,
+        bulletinKind: line.kind,
+        mediaFile: null,
+        likelyHeader: header,
+      };
     }
-    return { kind: 'song', title: line.title || line.raw, text: '', unlinked: true, source: line.raw, bulletinKind: line.kind };
+    return {
+      kind: 'song',
+      title: line.title || line.raw,
+      text: line.raw,
+      unlinked: true,
+      source: line.raw,
+      bulletinKind: line.kind,
+      mediaFile: null,
+      likelyHeader: header,
+    };
   }
   if (line.kind === 'media') {
-    return { kind: 'media', title: line.title || line.raw, text: '', unlinked: true, source: line.raw, bulletinKind: line.kind };
+    const matched = matchMediaFile(line.query) || matchMediaFile(line.raw) || matchMediaFile(line.title);
+    if (matched) {
+      return {
+        kind: 'media',
+        title: line.title || line.raw,
+        text: line.raw,
+        unlinked: false,
+        source: line.raw,
+        bulletinKind: line.kind,
+        mediaFile: matched,
+        likelyHeader: header,
+      };
+    }
+    // 이름이 같은 파일이 없으면 슬라이드를 비우지 않고 문서 글을 자막으로 남깁니다.
+    return {
+      kind: 'song',
+      title: line.raw,
+      text: line.raw,
+      unlinked: false,
+      source: line.raw,
+      bulletinKind: line.kind,
+      mediaFile: null,
+      likelyHeader: header,
+    };
   }
   const label =
     line.kind === 'sermon' ? '설교' : line.kind === 'notice' ? '광고' : line.kind === 'benediction' ? '축도' : line.title || line.raw;
   return {
-    kind: 'song',
+    kind: header ? 'title' : 'song',
     title: label,
     text: line.raw,
     unlinked: false,
     source: line.raw,
     bulletinKind: line.kind,
+    mediaFile: null,
+    likelyHeader: header,
   };
 }
 
@@ -71,19 +175,19 @@ export function draftFromBulletin(text: string): { lines: BulletinLine[]; drafts
 
 export function draftsToItems(drafts: DraftCue[]): CueItem[] {
   return drafts.map((draft) => {
-    const slides = draft.unlinked
-      ? [{ id: newId('slide'), section: '', text: '' }]
-      : draft.kind === 'media'
-        ? [{ id: newId('slide'), section: '', text: draft.text || draft.title }]
-        : parseLyrics(draft.text || draft.title);
+    const body = (draft.text || draft.title || draft.source || '').trim();
+    const slides =
+      draft.kind === 'media' || draft.kind === 'title'
+        ? [{ id: newId('slide'), section: '', text: body || draft.title }]
+        : parseLyrics(body || draft.title);
     return {
       id: newId('cue'),
       kind: draft.kind,
-      title: draft.title,
+      title: draft.title || draft.source,
       style: draft.kind === 'bible' ? 'scripture' : 'center',
-      mediaFile: null,
+      mediaFile: draft.mediaFile || null,
       unlinked: draft.unlinked,
-      slides: slides.length > 0 ? slides : [{ id: newId('slide'), section: '', text: draft.unlinked ? '' : draft.text || draft.title }],
+      slides: slides.length > 0 ? slides : [{ id: newId('slide'), section: '', text: body || draft.title }],
     };
   });
 }

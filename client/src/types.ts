@@ -1,5 +1,5 @@
 export type SlideStyle = 'center' | 'broadcast2' | 'scripture';
-export type CueKind = 'song' | 'bible' | 'media';
+export type CueKind = 'song' | 'bible' | 'media' | 'title';
 export type StyleTemplate = 'main_center' | 'broadcast_lower' | 'bible_margin';
 export type StyleAlign = 'left' | 'center' | 'right';
 

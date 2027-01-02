@@ -7,9 +7,19 @@ interface DraftCue {
   text: string;
   unlinked: boolean;
   source: string;
+  mediaFile?: string | null;
+  likelyHeader?: boolean;
+  included?: boolean;
 }
 
 const ACCEPT = '.txt,.pdf,.docx,.hwp,.hwpx,.jpg,.jpeg,.png,.webp';
+
+function withInclude(drafts: DraftCue[]): DraftCue[] {
+  return drafts.map((draft) => ({
+    ...draft,
+    included: draft.likelyHeader ? false : draft.included !== false,
+  }));
+}
 
 export default function BulletinModal({
   onClose,
@@ -19,7 +29,7 @@ export default function BulletinModal({
   onApplied: () => void;
 }) {
   const [tab, setTab] = useState<'text' | 'file'>('text');
-  const [text, setText] = useState('찬송 305장\n성경봉독 요 3:16-18\n찬양 샘플 찬양\n찬양 없는곡\n설교\n광고\n축도');
+  const [text, setText] = useState('서귀포여자고등학교\n<식 순>\n개회\n축하영상\n시상\n폐회');
   const [drafts, setDrafts] = useState<DraftCue[] | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,7 +45,7 @@ export default function BulletinModal({
       });
       const data = (await res.json()) as { drafts?: DraftCue[]; error?: string };
       if (!res.ok) throw new Error(data.error || '미리보기를 만들지 못했습니다.');
-      setDrafts(data.drafts || []);
+      setDrafts(withInclude(data.drafts || []));
     } catch (error) {
       setNote(error instanceof Error ? error.message : '미리보기를 만들지 못했습니다.');
     } finally {
@@ -52,7 +62,7 @@ export default function BulletinModal({
       const res = await fetch('/api/import/preview', { method: 'POST', body });
       const data = (await res.json()) as { drafts?: DraftCue[]; error?: string };
       if (!res.ok) throw new Error(data.error || '파일을 읽지 못했습니다.');
-      setDrafts(data.drafts || []);
+      setDrafts(withInclude(data.drafts || []));
     } catch (error) {
       setNote(error instanceof Error ? error.message : '파일을 읽지 못했습니다.');
     } finally {
@@ -62,12 +72,17 @@ export default function BulletinModal({
 
   const apply = async () => {
     if (!drafts) return;
+    const kept = drafts.filter((draft) => draft.included !== false);
+    if (kept.length === 0) {
+      setNote('넣을 항목을 하나 이상 남겨 주세요.');
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/import/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ drafts, mode: 'replace' }),
+        body: JSON.stringify({ drafts: kept, mode: 'replace' }),
       });
       if (!res.ok) throw new Error('순서표에 넣지 못했습니다.');
       onApplied();
@@ -77,6 +92,23 @@ export default function BulletinModal({
     } finally {
       setBusy(false);
     }
+  };
+
+  const mergeWithNext = (index: number) => {
+    if (!drafts || index >= drafts.length - 1) return;
+    const current = drafts[index];
+    const next = drafts[index + 1];
+    const merged: DraftCue = {
+      ...current,
+      title: current.title,
+      text: [current.text, next.text].filter(Boolean).join('\n'),
+      source: `${current.source} / ${next.source}`,
+      unlinked: current.unlinked && next.unlinked,
+      included: current.included !== false || next.included !== false,
+    };
+    const copy = [...drafts];
+    copy.splice(index, 2, merged);
+    setDrafts(copy);
   };
 
   return (
@@ -91,7 +123,7 @@ export default function BulletinModal({
           if (file) void previewFile(file);
         }}
       >
-        <h2 className="mb-3 text-lg font-semibold text-teal-300">주보로 자동 생성</h2>
+        <h2 className="mb-3 text-lg font-semibold text-teal-300">문서로 순서 생성</h2>
         <div className="mb-3 flex gap-2">
           <button className={`rounded px-3 py-1 ${tab === 'text' ? 'bg-teal-400 text-black' : 'bg-neutral-800'}`} onClick={() => setTab('text')}>
             글 붙여넣기
@@ -135,10 +167,24 @@ export default function BulletinModal({
         {note && <p className="mb-2 text-sm text-amber-300">{note}</p>}
         {drafts && (
           <div>
-            <p className="mb-2 text-sm text-neutral-400">적용하기 전에는 지금 순서표가 바뀌지 않습니다. 제목과 내용은 고칠 수 있습니다.</p>
+            <p className="mb-2 text-sm text-neutral-400">
+              적용하기 전에는 지금 순서표가 바뀌지 않습니다. 머리말은 체크를 끄고, 항목은 합치거나 고친 뒤 적용합니다.
+            </p>
             {drafts.map((draft, index) => (
               <div key={`${draft.source}-${index}`} className="mb-2 rounded border border-neutral-800 p-2">
                 <div className="mb-1 flex items-center gap-2">
+                  <label className="flex items-center gap-1 text-xs text-neutral-400">
+                    <input
+                      type="checkbox"
+                      checked={draft.included !== false}
+                      onChange={(event) => {
+                        const next = [...drafts];
+                        next[index] = { ...draft, included: event.target.checked };
+                        setDrafts(next);
+                      }}
+                    />
+                    넣기
+                  </label>
                   <input
                     className="flex-1 rounded border border-neutral-700 bg-black px-2 py-1"
                     value={draft.title}
@@ -148,7 +194,13 @@ export default function BulletinModal({
                       setDrafts(next);
                     }}
                   />
+                  {draft.likelyHeader && <span className="rounded bg-neutral-700 px-2 py-1 text-xs">머리말</span>}
                   {draft.unlinked && <span className="rounded bg-amber-500 px-2 py-1 text-xs text-black">미연결</span>}
+                  {index < drafts.length - 1 && (
+                    <button className="rounded border border-neutral-600 px-2 py-1 text-xs" onClick={() => mergeWithNext(index)}>
+                      아래와 합치기
+                    </button>
+                  )}
                 </div>
                 <textarea
                   className="h-16 w-full rounded border border-neutral-800 bg-black p-2 text-sm"

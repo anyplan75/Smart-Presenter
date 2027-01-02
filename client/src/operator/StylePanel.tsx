@@ -1,4 +1,4 @@
-import type { CueItem, GlobalStyle, MediaFile } from '../types';
+import type { CueItem, GlobalStyle } from '../types';
 import { defaultGlobalStyle } from '../types';
 
 const TEMPLATES: { id: GlobalStyle['template']; label: string }[] = [
@@ -12,7 +12,6 @@ export default function StylePanel({
   onTab,
   globalStyle,
   selected,
-  media,
   onGlobal,
   onItem,
 }: {
@@ -20,7 +19,6 @@ export default function StylePanel({
   onTab: (tab: 'global' | 'item') => void;
   globalStyle: GlobalStyle;
   selected: CueItem | null;
-  media: MediaFile[];
   onGlobal: (patch: Partial<GlobalStyle>) => void;
   onItem: (patch: Partial<CueItem>) => void;
 }) {
@@ -66,18 +64,9 @@ export default function StylePanel({
       >
         전환 {style.transition === 'cut' ? '즉시' : '겹침'}
       </button>
-      <div className="grid grid-cols-2 gap-2">
-        {media.map((file) => (
-          <button
-            key={file.name}
-            className={`overflow-hidden rounded border ${style.backgroundMediaUrl === file.name ? 'border-amber-400' : 'border-neutral-800'}`}
-            onClick={() => change({ backgroundMediaUrl: file.name })}
-          >
-            <img src={file.thumbUrl || file.url} alt={file.name} className="h-16 w-full object-cover" />
-            <div className="truncate px-1 py-1 text-xs">{file.name}</div>
-          </button>
-        ))}
-      </div>
+      {style.backgroundMediaUrl && (
+        <p className="mb-2 truncate text-xs text-neutral-400">전체 배경: {style.backgroundMediaUrl}</p>
+      )}
     </div>
   );
 

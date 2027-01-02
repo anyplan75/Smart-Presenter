@@ -12,7 +12,7 @@ import { ensureSampleHwpx } from './importer/sample-hwpx.js';
 import { checkLicense } from './license.js';
 import { libraryStatus, scanLibrary, searchLibrary, updateLibraryConfig } from './library/index.js';
 import { ensureLibrarySamples } from './library/samples.js';
-import { listMedia, safeMediaName } from './media.js';
+import { isImageUpload, listMedia, safeMediaName, saveUploadedImage } from './media.js';
 import {
   enqueueMissingThumbs,
   enqueueUpload,
@@ -262,13 +262,14 @@ app.post('/api/import/preview', upload.single('file'), async (req, res) => {
       res.status(400).json({ error: error.message });
       return;
     }
-    res.status(400).json({ error: '주보 글을 읽지 못했습니다. 파일 형식과 글자 인코딩을 확인해 주세요.' });
+    res.status(400).json({ error: '문서 글을 읽지 못했습니다. 파일 형식과 글자 인코딩을 확인해 주세요.' });
   }
 });
 
 app.post('/api/import/apply', (req, res) => {
   const drafts = Array.isArray(req.body?.drafts) ? req.body.drafts : [];
-  const items = draftsToItems(drafts);
+  const kept = drafts.filter((draft: { included?: boolean }) => draft.included !== false);
+  const items = draftsToItems(kept);
   const mode = req.body?.mode === 'append' ? 'append' : 'replace';
   presenter.replaceItems(mode === 'append' ? [...presenter.sheet.items, ...items] : items);
   presenter.save();
@@ -300,6 +301,10 @@ app.post('/api/media', mediaUpload.array('files', 40), (req, res) => {
   const accepted: string[] = [];
   for (const file of files) {
     const original = path.basename(file.originalname || file.filename);
+    if (isImageUpload(original)) {
+      accepted.push(saveUploadedImage(file.path, original));
+      continue;
+    }
     if (!isVideoUpload(original)) {
       fs.rmSync(file.path, { force: true });
       continue;
@@ -308,7 +313,7 @@ app.post('/api/media', mediaUpload.array('files', 40), (req, res) => {
     accepted.push(original);
   }
   if (accepted.length === 0) {
-    res.status(400).json({ error: 'mp4, mov, mkv, avi, wmv 영상만 올릴 수 있습니다.' });
+    res.status(400).json({ error: 'mp4, mov, mkv, avi, wmv 영상과 jpg, png, webp 사진만 올릴 수 있습니다.' });
     return;
   }
   res.json({ accepted, pipeline: pipelineStatus() });
